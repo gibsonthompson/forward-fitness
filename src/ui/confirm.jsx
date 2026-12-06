@@ -10,6 +10,7 @@ export function appConfirm(opts) {
 // Disable pinch / double-tap zoom while a modal editor is open (native-app feel).
 // iOS Safari ignores viewport user-scalable=no, so we also block the gesture events directly.
 export function useNoZoom() {
+  useScrollLock(true);
   useEffect(() => {
     const vp = document.querySelector('meta[name="viewport"]');
     const prev = vp ? vp.getAttribute("content") : null;
@@ -33,8 +34,25 @@ export function useNoZoom() {
   }, []);
 }
 
+// Keep the page behind a sheet or dialog from scrolling while it's open.
+let _locks = 0;
+let _saved = null;
+export function useScrollLock(active) {
+  useEffect(() => {
+    if (active === false) return;
+    const html = document.documentElement;
+    if (_locks === 0) { _saved = html.style.overflow; html.style.overflow = "hidden"; }
+    _locks++;
+    return () => {
+      _locks = Math.max(0, _locks - 1);
+      if (_locks === 0) html.style.overflow = _saved || "";
+    };
+  }, [active]);
+}
+
 export function ConfirmHost() {
   const [state, setState] = useState(null);
+  useScrollLock(!!state);
   useEffect(() => {
     _confirm = (opts) => new Promise((resolve) => setState(Object.assign({}, opts, { resolve })));
     return () => { _confirm = null; };

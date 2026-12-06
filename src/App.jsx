@@ -998,10 +998,10 @@ function Main(props) {
   );
 
   return (
-    <div style={{ background: "#f5f7fa", minHeight: "100vh", maxWidth: 520, margin: "0 auto", paddingBottom: rest.running ? 150 : 90, fontFamily: "Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif", color: "#1a2332" }}>
+    <div style={{ background: "#f5f7fa", minHeight: "100vh", maxWidth: 520, margin: "0 auto", paddingBottom: rest.running ? "calc(170px + env(safe-area-inset-bottom))" : "calc(96px + env(safe-area-inset-bottom))", fontFamily: "Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif", color: "#1a2332" }}>
       <ConfirmHost />
       <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-      <style>{"*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html{overscroll-behavior-y:none}body{margin:0;background:#f5f7fa;font-family:Inter,-apple-system,sans-serif;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;overscroll-behavior-y:none}input,textarea{font-family:inherit;font-size:16px!important;transition:border-color .15s ease,box-shadow .15s ease}input:focus,textarea:focus{border-color:#1a73e8;box-shadow:0 0 0 3px rgba(26,115,232,.18)}input[type=number]{-moz-appearance:textfield}input::-webkit-outer-spin-button,input::-webkit-inner-spin-button{-webkit-appearance:none}button{font-family:inherit;-webkit-appearance:none;cursor:pointer;transition:transform .12s cubic-bezier(.22,1,.36,1),box-shadow .2s ease,opacity .2s ease,background .2s ease}button:active:not(:disabled){transform:scale(.97)}@keyframes spin{to{transform:rotate(360deg)}}@keyframes fadeIn{from{opacity:0;transform:translate(-50%,-8px)}to{opacity:1;transform:translate(-50%,0)}}@keyframes slideUp{from{transform:translateY(100%)}to{transform:translateY(0)}}@keyframes coachdot{0%,80%,100%{transform:translateY(0);opacity:.4}40%{transform:translateY(-4px);opacity:1}}@keyframes popIn{from{transform:scale(.96);opacity:0}to{transform:scale(1);opacity:1}}@media (prefers-reduced-motion:reduce){*{animation-duration:.001ms!important;transition-duration:.001ms!important}}"}</style>
+      <style>{"*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html{overscroll-behavior-y:none}body{margin:0;background:#f5f7fa;font-family:Inter,-apple-system,sans-serif;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;overscroll-behavior-y:none}input,textarea{font-family:inherit;font-size:16px!important;transition:border-color .15s ease,box-shadow .15s ease}input:focus,textarea:focus{border-color:#1a73e8;box-shadow:0 0 0 3px rgba(26,115,232,.18)}input[type=number]{-moz-appearance:textfield}input::-webkit-outer-spin-button,input::-webkit-inner-spin-button{-webkit-appearance:none}button{font-family:inherit;-webkit-appearance:none;cursor:pointer;transition:transform .12s cubic-bezier(.22,1,.36,1),box-shadow .2s ease,opacity .2s ease,background .2s ease}button:active:not(:disabled){transform:scale(.97)}div[style*='overflow-y: auto']{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}@keyframes spin{to{transform:rotate(360deg)}}@keyframes fadeIn{from{opacity:0;transform:translate(-50%,-8px)}to{opacity:1;transform:translate(-50%,0)}}@keyframes slideUp{from{transform:translateY(100%)}to{transform:translateY(0)}}@keyframes coachdot{0%,80%,100%{transform:translateY(0);opacity:.4}40%{transform:translateY(-4px);opacity:1}}@keyframes popIn{from{transform:scale(.96);opacity:0}to{transform:scale(1);opacity:1}}@media (prefers-reduced-motion:reduce){*{animation-duration:.001ms!important;transition-duration:.001ms!important}}"}</style>
 
       {toast && <div style={{ position: "fixed", top: 20, left: "50%", transform: "translateX(-50%)", zIndex: 999, background: toast.type === "err" ? "#fef2f2" : "#f0fdf4", color: toast.type === "err" ? "#dc2626" : "#16a34a", border: "1px solid " + (toast.type === "err" ? "#fecaca" : "#bbf7d0"), borderRadius: 12, padding: "12px 24px", fontSize: 14, fontWeight: 600, animation: "fadeIn .2s ease", boxShadow: "0 4px 12px rgba(0,0,0,.1)", maxWidth: "90%", textAlign: "center" }}>{toast.msg}</div>}
 
@@ -1025,7 +1025,7 @@ function Main(props) {
 
       {rest.running && <RestBar rest={rest} onAdjust={adjustRest} onSkip={skipRest} />}
 
-      <nav style={{ position: "fixed", bottom: 0, left: "50%", transform: "translateX(-50%)", width: "100%", maxWidth: 520, display: "flex", background: "rgba(255,255,255,.92)", backdropFilter: "blur(12px)", WebkitBackdropFilter: "blur(12px)", borderTop: "1px solid " + BORDER, boxShadow: "0 -2px 16px rgba(16,24,40,.06)", padding: "6px 0 max(8px,env(safe-area-inset-bottom))", zIndex: 100 }}>
+      <nav style={{ position: "fixed", bottom: 0, left: "50%", transform: "translateX(-50%)", width: "100%", maxWidth: 520, display: "flex", background: "rgba(255,255,255,.97)", backdropFilter: "saturate(1.6) blur(16px)", WebkitBackdropFilter: "saturate(1.6) blur(16px)", borderTop: "1px solid " + BORDER, boxShadow: "0 -2px 16px rgba(16,24,40,.06)", padding: "4px 0 max(6px,env(safe-area-inset-bottom))", zIndex: 100 }}>
         {[
           { id: "workout", label: "Train", d: "M3 12h4l3-9 4 18 3-9h4" },
           { id: "run", label: "Run", d: "M14.5 6a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM8 21l3-6 3 3v4M6 12l3-3 4 1 3 4 3 1" },
@@ -1033,7 +1033,7 @@ function Main(props) {
           { id: "coach", label: "Coach", d: "M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" },
           { id: "profile", label: "Profile", d: "M20 21a8 8 0 0 0-16 0M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z" },
         ].map((t) => (
-          <button key={t.id} onClick={() => setTab(t.id)} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 3, background: "none", border: "none", padding: "8px 0", color: tab === t.id ? "#1a73e8" : "#9ca3af" }}>
+          <button key={t.id} onClick={() => setTab(t.id)} style={{ flex: 1, height: 54, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 3, background: "none", border: "none", padding: 0, color: tab === t.id ? "#1a73e8" : "#9ca3af" }}>
             <span style={{ position: "relative", display: "flex" }}>
               <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={tab === t.id ? 2.2 : 1.5} strokeLinecap="round" strokeLinejoin="round"><path d={t.d} /></svg>
               {t.id === "progress" && socialState.incoming.length > 0 && <span style={{ position: "absolute", top: -2, right: -6, width: 10, height: 10, borderRadius: "50%", background: "#ef4444", border: "2px solid #fff" }} />}
@@ -1048,6 +1048,11 @@ function Main(props) {
   );
 }
 
+function exCountLabel(split) {
+  const n = ((split && split.exercises) || []).length;
+  return n === 0 ? "No exercises yet" : n === 1 ? "1 exercise" : n + " exercises";
+}
+
 // ─── REST TIMER BAR ───
 function RestBar(props) {
   const r = props.rest;
@@ -1055,7 +1060,7 @@ function RestBar(props) {
   const ss = String(r.secondsLeft % 60).padStart(2, "0");
   const pct = r.total > 0 ? (r.secondsLeft / r.total) * 100 : 0;
   return (
-    <div style={{ position: "fixed", bottom: "calc(58px + env(safe-area-inset-bottom))", left: "50%", transform: "translateX(-50%)", width: "100%", maxWidth: 520, zIndex: 120, padding: "0 12px" }}>
+    <div style={{ position: "fixed", bottom: "calc(66px + max(6px, env(safe-area-inset-bottom)))", left: "50%", transform: "translateX(-50%)", width: "100%", maxWidth: 520, zIndex: 120, padding: "0 12px" }}>
       <div style={{ background: "#1a2332", borderRadius: 14, padding: "12px 14px", boxShadow: "0 6px 20px rgba(0,0,0,.25)", display: "flex", alignItems: "center", gap: 12 }}>
         <div style={{ display: "flex", flexDirection: "column", flex: 1, gap: 6 }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
@@ -1114,6 +1119,7 @@ function WorkoutTab(props) {
   function loadSplit(split) {
     const list = (split.exercises || []).map((exId) => ({ exerciseId: exId, sets: prefillSets(exId) }));
     setActiveSplitId(split.id || null);
+    if (list.length === 0) { setPicker(true); return; } // a named day with no exercises yet: pick the first one
     setStartedAt(Date.now());
     setWorkout({ date: today(), exercises: list });
   }
@@ -1271,7 +1277,7 @@ function WorkoutTab(props) {
                     <span style={{ display: "block", fontSize: 26, fontWeight: 800, marginTop: 6 }}>{todaySplit.name}</span>
                     <span style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 10, alignItems: "center" }}>
                       {splitGroups(todaySplit).slice(0, 3).map((g) => <span key={g} style={{ fontSize: 11, fontWeight: 600, background: "rgba(255,255,255,.2)", borderRadius: 6, padding: "3px 9px" }}>{g}</span>)}
-                      <span style={{ fontSize: 12, opacity: 0.85, fontWeight: 500 }}>{(todaySplit.exercises || []).length} exercises</span>
+                      <span style={{ fontSize: 12, opacity: 0.85, fontWeight: 500 }}>{exCountLabel(todaySplit)}</span>
                     </span>
                   </span>
                   <span style={{ flexShrink: 0, width: 52, height: 52, borderRadius: "50%", background: "rgba(255,255,255,.22)", display: "flex", alignItems: "center", justifyContent: "center" }}>
@@ -1327,7 +1333,7 @@ function WorkoutTab(props) {
                               <span style={{ display: "block", fontSize: 15, fontWeight: 700, color: "#1a2332" }}>{s.name}</span>
                               <span style={{ display: "flex", gap: 5, flexWrap: "wrap", marginTop: 5, alignItems: "center" }}>
                                 {splitGroups(s).slice(0, 3).map((g) => <span key={g} style={{ fontSize: 11, fontWeight: 600, color: "#6b7280", background: "#f3f4f6", borderRadius: 6, padding: "3px 8px" }}>{g}</span>)}
-                                <span style={{ fontSize: 12, color: "#9ca3af", fontWeight: 500 }}>{(s.exercises || []).length} exercises</span>
+                                <span style={{ fontSize: 12, color: "#9ca3af", fontWeight: 500 }}>{exCountLabel(s)}</span>
                               </span>
                             </span>
                             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#c7ccd4" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}><path d="M9 18l6-6-6-6" /></svg>
@@ -1426,7 +1432,7 @@ function WorkoutTab(props) {
         );
       })()}
 
-      {picker && <Picker inWorkoutIds={inWorkoutIds} onSelect={addExercise} onCreate={onCreateExercise} onClose={() => setPicker(false)} />}
+      {picker && <Picker inWorkoutIds={inWorkoutIds} onSelect={addExercise} onCreate={onCreateExercise} onClose={() => { setPicker(false); if (workout.exercises.length === 0) setActiveSplitId(null); }} />}
       {plates !== null && <PlateModal weight={plates} onClose={() => setPlates(null)} />}
       {editing && <EditWorkoutModal workout={editing} onSave={onUpdate} onDelete={onDelete} onCreateExercise={onCreateExercise} onClose={() => setEditing(null)} />}
       {shareData && <WorkoutShareModal data={shareData} profile={props.profile || {}} onSaveProfile={props.onSaveProfile} onPost={props.onPost} flash={flash} onClose={() => setShareData(null)} />}
@@ -1718,8 +1724,7 @@ function SplitBuilder(props) {
 
   async function save() {
     setErr("");
-    if (!name.trim()) { setErr("Name your split"); return; }
-    if (ids.length === 0) { setErr("Add at least one exercise"); return; }
+    if (!name.trim()) { setErr("Give this workout a name"); return; }
     setBusy(true);
     let ok = true;
     const payload = { name: name.trim(), exercises: ids };
@@ -1745,7 +1750,7 @@ function SplitBuilder(props) {
             <button onClick={() => setPicking(true)} style={{ background: "#1a73e8", color: "#fff", border: "none", borderRadius: 10, padding: "8px 16px", fontSize: 14, fontWeight: 600 }}>+ Add</button>
           </div>
 
-          {ids.length === 0 && <p style={{ color: "#9ca3af", fontSize: 14, padding: "8px 0 16px" }}>No exercises yet. Tap Add to choose some.</p>}
+          {ids.length === 0 && <p style={{ color: "#9ca3af", fontSize: 14, padding: "8px 0 16px", textWrap: "pretty" }}>No exercises yet. You can save it with just a name and add exercises the first time you train it.</p>}
           {ids.map((id, i) => {
             const ex = findEx(id);
             return (
@@ -2386,7 +2391,7 @@ function SettingsSheet(props) {
                 <div key={s.id || s.name} style={{ display: "flex", alignItems: "center", gap: 8, padding: "12px 0", borderBottom: "1px solid #f3f4f6" }}>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: 15, fontWeight: 500 }}>{s.name}</div>
-                    <div style={{ fontSize: 12, color: "#9ca3af", marginTop: 2 }}>{(s.exercises || []).length} exercises</div>
+                    <div style={{ fontSize: 12, color: "#9ca3af", marginTop: 2 }}>{exCountLabel(s)}</div>
                   </div>
                   {props.onUpdateSplit && s.id && <button onClick={() => setEditingSplit(s)} style={{ background: "#f0f5ff", border: "none", borderRadius: 9, color: "#1a73e8", fontSize: 13, fontWeight: 700, padding: "8px 14px", minHeight: 38, flexShrink: 0 }}>Edit</button>}
                   {props.onRemoveSplit && s.id && <button onClick={() => confirmRemoveSplit(s)} aria-label="remove workout" style={closeBtn}>✕</button>}
@@ -2605,7 +2610,7 @@ function CoachTab(props) {
   const botBubble = { background: "#fff", color: "#1a2332", border: "1px solid " + BORDER, borderBottomLeftRadius: 6, boxShadow: shadowSm };
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", height: "calc(100dvh - 186px)", minHeight: 380 }}>
+    <div style={{ display: "flex", flexDirection: "column", height: "calc(100dvh - 196px - env(safe-area-inset-bottom))", minHeight: 380 }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12, flexShrink: 0 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <div style={{ width: 40, height: 40, borderRadius: "50%", background: "linear-gradient(135deg,#1a73e8,#0c47b7)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, boxShadow: shadowPrimary }}>
@@ -2746,7 +2751,17 @@ function WeekBoard(props) {
     if (navigator.vibrate) navigator.vibrate(12);
     tmRef.current = (ev) => ev.preventDefault();
     window.addEventListener("touchmove", tmRef.current, { passive: false });
+    // Safety net: whatever happens to the pointer, lifting the finger always gives scrolling back.
+    const release = () => {
+      if (tmRef.current) { window.removeEventListener("touchmove", tmRef.current); tmRef.current = null; }
+      window.removeEventListener("touchend", release); window.removeEventListener("touchcancel", release);
+    };
+    window.addEventListener("touchend", release); window.addEventListener("touchcancel", release);
   }
+  useEffect(() => () => {
+    clearTimeout(holdRef.current);
+    if (tmRef.current) { window.removeEventListener("touchmove", tmRef.current); tmRef.current = null; }
+  }, []);
   function endDrag() {
     if (tmRef.current) { window.removeEventListener("touchmove", tmRef.current); tmRef.current = null; }
     setDragIdx((from) => {
@@ -2764,13 +2779,13 @@ function WeekBoard(props) {
     if (!rowEl) return;
     const i = Number(rowEl.getAttribute("data-row"));
     startRef.current = { y: e.clientY, i: i, moved: false, t: Date.now(), pid: e.pointerId };
-    holdRef.current = setTimeout(() => beginDrag(i), 170);
+    holdRef.current = setTimeout(() => beginDrag(i), 380);
   }
   function onMove(e) {
     const st = startRef.current; if (!st) return;
     const d = e.clientY - st.y;
     if (dragIdx == null) {
-      if (!st.moved && Math.abs(d) > 10) { st.moved = true; clearTimeout(holdRef.current); } // a scroll, not a hold
+      if (!st.moved && Math.abs(d) > 6) { st.moved = true; clearTimeout(holdRef.current); } // a scroll, not a hold
       return;
     }
     setDy(clamp(d, -(dragIdx) * ROW_H - 10, (6 - dragIdx) * ROW_H + 10));

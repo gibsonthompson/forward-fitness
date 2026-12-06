@@ -2,9 +2,72 @@
 
 This is the master context file for working on this repo. Claude Code reads it automatically at the start of every session. Read it fully before making changes.
 
-The running coach has its own full spec: @docs/running-coach.md
+Detailed specs, loaded with this file:
+- Running coach: @docs/running-coach.md
+- GPS run tracking and Apple Watch: @docs/run-tracking.md
 
 Current status, open decisions and next steps: @docs/HANDOFF.md (update it at the end of every session)
+
+---
+
+## 0. Current Status and Next Session Goal (updated Nov 28, 2026)
+
+**Where things stand:**
+- **Apple Developer Program.** Gibson is enrolling himself in the browser.
+  - The one membership will cover Forward Fitness and his other apps (Screena and others).
+  - Don't spend session time on enrollment; it's handled.
+- **Capacitor.**
+  - Capacitor 8 is installed and `capacitor.config.ts` exists (appId `app.forwardfitness`, webDir `mobile`).
+  - `src/apiBase.js` already rewrites API calls for native.
+  - Check whether the `ios/` native project folder exists yet. If not, it needs `npx cap add ios`.
+
+**The goal of the next session: get Forward Fitness running on a real iPhone through TestFlight.** It's a plain build of the current app, with no new native features yet. Walk Gibson through anything that has to happen in Xcode or App Store Connect, step by step, in plain language.
+
+### TestFlight checklist
+
+1. **Prerequisites.**
+   - Xcode 16 or newer installed from the Mac App Store, then opened once to install components.
+   - CocoaPods or Swift Package Manager working, whichever this Capacitor version uses.
+2. **Build the web layer for mobile.** `npm install`, then `npm run build:mobile` (base `/`, output `mobile/`).
+3. **Native project.**
+   - If `ios/` doesn't exist, run `npx cap add ios`.
+   - Then run `npx cap sync ios`, and open it with `npx cap open ios`.
+4. **Signing (in Xcode):**
+   - Select the App target, then Signing & Capabilities.
+   - Choose Gibson's team and keep "Automatically manage signing" on.
+   - Bundle ID `app.forwardfitness`.
+5. **App icon and launch screen.** Generate every size from one source icon (for example with `@capacitor/assets`). Use the existing brand mark.
+6. **Info.plist basics.**
+   - Display name "Forward Fitness".
+   - Set `ITSAppUsesNonExemptEncryption` to NO, since the app uses only standard HTTPS. This skips the export compliance question on every upload.
+   - Add usage descriptions only for permissions the app actually requests.
+     - Location is not needed until GPS run tracking.
+     - The share modal's nearby-place picker may request location. If it does, add a clear when-in-use description.
+7. **App Store Connect (in the browser).** Create the app record (name, bundle ID, SKU, primary language).
+8. **Version and build numbers.** Version 1.0.0, build 1. Increase the build number on every upload.
+9. **Archive and upload.**
+   - In Xcode, pick "Any iOS Device", then Product, then Archive.
+   - In the Organizer, Distribute App, then App Store Connect, then Upload.
+10. **TestFlight.**
+    - Once processing finishes, add Gibson as an internal tester.
+    - Install the TestFlight app on the iPhone and install the build.
+11. **Smoke test on the phone:**
+    - Sign in, start a workout, log sets, finish, view Progress.
+    - Ask the Coach something. This confirms `/api/coach` works through the native API rewrite.
+    - Add and see friends.
+    - Check safe areas (notch and home indicator), keyboard behavior, and pull-to-refresh or scroll bounce.
+    - Confirm offline logging still works.
+12. **Fix, bump the build number, re-upload.** Repeat until the plain app feels solid. Only then start native features, one per TestFlight round.
+
+### Before public App Store submission (not needed for TestFlight)
+
+- **In-app account deletion.** Apple requires apps that let users create accounts to also let them delete their account from inside the app. Profile needs a "Delete Account" flow that removes the user's data across all `iron_` tables and the auth user, via a secure server function.
+- **Privacy:**
+  - A privacy policy URL, for example https://forwardfitness.app/privacy (needs to be created).
+  - App Store privacy "nutrition label" answers.
+  - A privacy manifest if any included SDK requires one.
+- **Store listing:** screenshots at the required iPhone sizes, plus description, keywords and support URL.
+- **Sign-in review:** usernames map to synthetic emails behind the scenes. Make sure nothing in the UI exposes or depends on a real email in a way reviewers would flag. Provide a demo account in the review notes.
 
 ---
 
@@ -46,21 +109,27 @@ Every feature should help someone train consistently, beat last time, or see the
 
 ### Order of work
 
-1. **Polish and restructure.** Split `App.jsx` into modules, build the lifting progression engine, fix the security gaps, and apply the premium redesign to the app and site.
-2. **Running coach v1 (web).** Manual run logging (distance, time, effort), goal setup, plan generation, and adaptation after each run. This needs no native features, so build it before the native phase.
-3. **Capacitor iOS build plus TestFlight.** Needs a Mac with Xcode 16+ and the Apple Developer Program. Test one native feature per TestFlight round on real devices.
-4. **GPS run tracking:**
-   - Live map, distance, pace and splits.
-   - Leaflet and OpenStreetMap for the map.
-   - `@capacitor-community/background-geolocation` for screen-off tracking.
-   - Build it behind a location-provider interface (`start`, `stop`, `onPoint`) so the browser `watchPosition` version and the native version are interchangeable.
+1. **Capacitor iOS build plus TestFlight (now).** Gibson is enrolling in the Apple Developer Program. See section 0 for the checklist. Test one native feature per TestFlight round on real devices.
+2. **Polish and restructure, alongside the TestFlight rounds.**
+   - Split `App.jsx` into modules.
+   - Build the lifting progression engine.
+   - Fix the security gaps.
+   - Apply the premium redesign to the app and site.
+3. **Running coach v1.**
+   - Manual run logging (distance, time, effort).
+   - Goal setup, plan generation, and adaptation after each run.
+4. **GPS run tracking (Strava-style), a top priority once TestFlight works.**
+   - Screen-off recording.
+   - Route map, distance, time, pace, splits, auto-pause.
+   - Apple Health import and export.
+   - Full spec in `docs/run-tracking.md`.
 5. **Live Activity.**
    - Display via a Capacitor Live Activities plugin driven from the web layer.
    - Interactive lock-screen buttons (log a set, add weight) need native App Intents.
-6. **Apple Watch:**
-   - A native SwiftUI watchOS target synced over WatchConnectivity.
-   - `HKWorkoutSession` keeps the app alive mid-workout and saves to Health.
-   - Lifting set logging comes first, then run tracking on the wrist.
+6. **Apple Watch.**
+   - First a companion that mirrors live run and lifting stats.
+   - Then a standalone watch app: its own GPS run recording, plus wrist set logging.
+   - Native SwiftUI. See `docs/run-tracking.md`.
 7. **Native sharing:**
    - Save to Photos and the iOS share sheet (`@capacitor/share`).
    - A dedicated Instagram Stories button (URL scheme).
@@ -290,7 +359,7 @@ Upgrade the whole app to feel like Apple. See section 5.
 ## 8. How to Work With Gibson
 
 - **Repo:** github.com/gibsonthompson/forward-fitness. GitHub is the source of truth. Pull before you start and never build on a stale copy.
-- **Commits:** commit with `git add .`, then commit and push. Group each push by one concern; don't mix unrelated changes in one commit.
+- **Commits and pushes:** Gibson commits and pushes himself through VS Code's Source Control panel. Don't push on your own. When a change is ready, tell him it's ready and suggest a short commit message. Group each commit by one concern; don't mix unrelated changes.
 - **Database:** run database changes directly through Supabase migrations. Check what already exists first, then report what ran. Don't hand him SQL to run himself, and don't ask permission for routine repo or database work.
 - **Explanations:** keep them plain and short. Describe the outcome, not an implementation walkthrough.
 - **URLs:** write the full domain, for example https://forwardfitness.app/train/, never just `/train/`.

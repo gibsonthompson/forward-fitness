@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { cardStyle, fieldStyle, labelStyle, overlay, sheet, sheetHead, xBtn, primaryBtn, shadowSm, shadowPrimary, BORDER } from "../ui/theme";
-import { appConfirm } from "../ui/confirm";
+import { appConfirm, useScrollLock } from "../ui/confirm";
 import { LineChart, BarChart } from "../ui/components";
 import {
   assessGoal, predictRace, trainingPaces, formatClock, formatPace, KM_PER_MI, weeklyLoads, QUALITY_TYPES,
@@ -105,15 +105,16 @@ function TimeFields(props) {
 
 function Sheet(props) {
   const bodyRef = useRef(null);
+  useScrollLock(true);
   useEffect(() => { if (bodyRef.current) bodyRef.current.scrollTop = 0; }, [props.scrollKey]);
   return (
     <div style={Object.assign({}, overlay, { alignItems: "flex-end", padding: 0 })} onClick={props.onClose}>
-      <div onClick={(e) => e.stopPropagation()} style={Object.assign({}, sheet, { borderRadius: "22px 22px 0 0", maxWidth: 520, maxHeight: "92vh", paddingBottom: "max(20px, env(safe-area-inset-bottom))", animation: "slideUp .28s cubic-bezier(.22,1,.36,1)" })}>
+      <div onClick={(e) => e.stopPropagation()} style={Object.assign({}, sheet, { borderRadius: "22px 22px 0 0", maxWidth: 520, maxHeight: "92dvh", paddingBottom: "max(20px, env(safe-area-inset-bottom))", animation: "slideUp .28s cubic-bezier(.22,1,.36,1)" })}>
         <div style={sheetHead}>
           <h2 style={{ fontSize: 18, fontWeight: 700, margin: 0 }}>{props.title}</h2>
           <button onClick={props.onClose} style={xBtn} aria-label="Close">✕</button>
         </div>
-        <div ref={bodyRef} style={{ flex: 1, overflowY: "auto", margin: "0 -4px", padding: "0 4px" }}>{props.children}</div>
+        <div ref={bodyRef} style={{ flex: 1, minHeight: 0, overflowY: "auto", overscrollBehavior: "contain", WebkitOverflowScrolling: "touch", margin: "0 -4px", padding: "0 4px" }}>{props.children}</div>
         {props.footer && <div style={{ paddingTop: 12 }}>{props.footer}</div>}
       </div>
     </div>
