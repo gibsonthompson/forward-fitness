@@ -9,6 +9,7 @@ import ProposalCard from "./screens/ProposalCard";
 import { createAccount } from "./services/signup";
 import { defaultTarget, cleanTarget, targetLabel, estimateStartWeight, guessGroup, titleCase } from "./lib/lifting";
 import { installViewportVars } from "./ui/theme";
+import { recommend, plannedSets, workSetsOf } from "./lib/progression";
 
 installViewportVars();
 
@@ -1122,20 +1123,17 @@ function WorkoutTab(props) {
   function prefillSets(exId, splitArg) {
     const tg = targetFor(exId, splitArg);
     const blank = (w) => ({ weight: w != null ? String(w) : "", reps: "", warmup: false, done: false, note: "" });
-    const last = getLast(workouts, exId);
-    if (last && last.sets && last.sets.length > 0) {
-      const rows = last.sets.map((s) => ({ weight: String(s.weight || ""), reps: String(s.reps || ""), warmup: !!s.warmup, done: false, note: "" }));
-      if (!tg.custom) return rows;
-      // A set count was chosen for this workout: keep warm-ups, then match the work sets to it.
-      const warm = rows.filter((r) => r.warmup);
-      const work = rows.filter((r) => !r.warmup);
-      const out = work.slice(0, tg.t.sets);
-      const tail = work.length ? work[work.length - 1] : blank(null);
-      while (out.length < tg.t.sets) out.push(Object.assign({}, tail));
-      return warm.concat(out);
+    const ex = findEx(exId);
+    const plan = recommend(ex, workouts, tg.t);
+    if (plan.kind !== "first") {
+      const last = getLast(workouts, exId);
+      const lastWork = workSetsOf(last ? last.sets : []);
+      // A set count chosen for this workout wins; otherwise last time's count, never below the suggested sets.
+      const count = tg.custom ? tg.t.sets : Math.max(lastWork.length, tg.t.sets);
+      return plannedSets(plan, last ? last.sets : [], count);
     }
-    const est = estimateStartWeight(findEx(exId), workouts, allExercises());
-    return Array.from({ length: tg.t.sets }, () => blank(est ? est.weight : null));
+    const est = estimateStartWeight(ex, workouts, allExercises());
+    return Array.from({ length: tg.t.sets }, () => Object.assign(blank(est ? est.weight : null), { goal: tg.t.repLow }));
   }
 
   function loadSplit(split) {
@@ -1165,7 +1163,28 @@ function WorkoutTab(props) {
   function toggleWarmup(exIdx, setIdx) {
     mutateExercise(exIdx, (ex) => ({ exerciseId: ex.exerciseId, sets: ex.sets.map((s, si) => (si === setIdx ? Object.assign({}, s, { warmup: !s.warmup }) : s)) }));
   }
-  function toggleDone(exIdx, setIdx) {
+  // Quick +/- buttons. A weight change also carries to the later sets still at the old weight.
+  function bumpWeight(exIdx, setIdx, delta) {
+    mutateExercise(exIdx, (ex) => {
+      const old = String(ex.sets[setIdx] ? ex.sets[setIdx].weight : "");
+      const next = (v) => { const n = Math.max(0, (Number(v) || 0) + delta); return String(Math.round(n * 10) / 10); };
+      return { exerciseId: ex.exerciseId, sets: ex.sets.map((s, si) => {
+        if (si === setIdx) return Object.assign({}, s, { weight: next(s.weight) });
+        if (si > setIdx && !s.done && !s.warmup && String(s.weight) === old) return Object.assign({}, s, { weight: next(s.weight) });
+        return s;
+      }) };
+    });
+  }
+  function bumpReps(exIdx, setIdx, delta, base) {
+    mutateExercise(exIdx, (ex) => ({ exerciseId: ex.exerciseId, sets: ex.sets.map((s, si) => {
+      if (si !== setIdx) return s;
+      const empty = s.reps === "" || s.reps == null;
+      const n = empty ? (delta > 0 ? Number(base) || 1 : Math.max(0, (Number(base) || 1) - 1)) : Math.max(0, (Number(s.reps) || 0) + delta);
+      return Object.assign({}, s, { reps: String(n) });
+    }) }));
+  }
+
+  function toggleDone(exIdx, setIdx, fillReps) {
     let becameDone = false;
     setWorkout((w) => ({
       date: w.date,
@@ -1174,7 +1193,9 @@ function WorkoutTab(props) {
         return { exerciseId: ex.exerciseId, sets: ex.sets.map((s, si) => {
           if (si !== setIdx) return s;
           becameDone = !s.done;
-          return Object.assign({}, s, { done: !s.done });
+          const patch = { done: !s.done };
+          if (becameDone && (s.reps === "" || s.reps == null) && fillReps) patch.reps = String(fillReps);
+          return Object.assign({}, s, patch);
         }) };
       }),
     }));
@@ -1389,10 +1410,13 @@ function WorkoutTab(props) {
           dbEx={findEx(ex.exerciseId)}
           last={getLast(workouts, ex.exerciseId)}
           target={targetFor(ex.exerciseId).t}
+          plan={recommend(findEx(ex.exerciseId), workouts, targetFor(ex.exerciseId).t)}
           estimate={getLast(workouts, ex.exerciseId) ? null : estimateStartWeight(findEx(ex.exerciseId), workouts, allExercises())}
           live
           onUpdateSet={(si, f, v) => updateSet(exIdx, si, f, v)}
-          onToggleDone={(si) => toggleDone(exIdx, si)}
+          onToggleDone={(si, fill) => toggleDone(exIdx, si, fill)}
+          onBumpWeight={(si, d) => bumpWeight(exIdx, si, d)}
+          onBumpReps={(si, d, base) => bumpReps(exIdx, si, d, base)}
           onToggleWarmup={(si) => toggleWarmup(exIdx, si)}
           onAddSet={() => addSet(exIdx)}
           onRemoveSet={(si) => removeSet(exIdx, si)}
@@ -1466,7 +1490,7 @@ function WorkoutTab(props) {
 
 // ─── EXERCISE CARD (shared by live session + edit) ───
 function ExerciseCard(props) {
-  const { exercise: ex, dbEx, last, target, estimate, live, onUpdateSet, onToggleDone, onToggleWarmup, onAddSet, onRemoveSet, onRemove, onPlates, onMove, canMoveUp, canMoveDown } = props;
+  const { exercise: ex, dbEx, last, target, plan, estimate, live, onBumpWeight, onBumpReps, onUpdateSet, onToggleDone, onToggleWarmup, onAddSet, onRemoveSet, onRemove, onPlates, onMove, canMoveUp, canMoveDown } = props;
   const [noteOpen, setNoteOpen] = useState(null);
   const cols = live ? "28px 1fr 1fr 46px" : "28px 1fr 1fr";
   const moveBtn = { background: "#f3f4f6", border: "none", borderRadius: 8, width: 32, height: 32, fontSize: 15, color: "#6b7280", display: "flex", alignItems: "center", justifyContent: "center", padding: 0 };
@@ -1496,12 +1520,24 @@ function ExerciseCard(props) {
           First time? {estimate.weight} lbs is a starting estimate from your {estimate.from}. Adjust after your first set so you finish with 1 to 3 reps left.
         </div>
       )}
-      {live && last && (
-        <div style={{ background: "#f9fafb", borderRadius: 8, padding: "8px 12px", marginBottom: 10, fontSize: 13, color: "#6b7280" }}>
-          <b style={{ color: "#9ca3af", fontWeight: 600, fontSize: 11 }}>LAST: </b>
-          {workSets(last.sets).map((s, i) => <span key={i}>{i > 0 ? " → " : ""}{s.weight}×{s.reps}</span>)}
-        </div>
-      )}
+      {live && plan && plan.kind !== "first" && (() => {
+        const tone = plan.kind === "add-weight" ? { bg: "#f0fdf4", bd: "#bbf7d0", ink: "#15803d", icon: "M12 19V5M5 12l7-7 7 7" }
+          : plan.kind === "lighten" ? { bg: "#fffbeb", bd: "#fde68a", ink: "#b45309", icon: "M12 5v14M5 12l7 7 7-7" }
+          : plan.kind === "stalled" ? { bg: "#fffbeb", bd: "#fde68a", ink: "#b45309", icon: "M13 2L3 14h9l-1 8 10-12h-9l1-8z" }
+          : { bg: "#eef4ff", bd: "#d6e4fd", ink: "#1a5fd0", icon: "M13 2L3 14h9l-1 8 10-12h-9l1-8z" };
+        return (
+          <div style={{ display: "flex", gap: 10, alignItems: "flex-start", background: tone.bg, border: "1px solid " + tone.bd, borderRadius: 12, padding: "10px 12px", marginBottom: 12 }}>
+            <span style={{ flexShrink: 0, width: 28, height: 28, borderRadius: 8, background: "#fff", display: "flex", alignItems: "center", justifyContent: "center", color: tone.ink }}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d={tone.icon} /></svg>
+            </span>
+            <span style={{ minWidth: 0 }}>
+              <span style={{ display: "block", fontSize: 15, fontWeight: 800, color: tone.ink, letterSpacing: "-.01em" }}>{plan.headline}</span>
+              <span style={{ display: "block", fontSize: 12.5, color: "#5b6576", marginTop: 2, lineHeight: 1.45, textWrap: "pretty" }}>{plan.detail}</span>
+              {last && <span style={{ display: "block", fontSize: 11.5, color: "#8a94a6", marginTop: 4 }}>Last time: {workSets(last.sets).map((x) => x.weight + "×" + x.reps).join(", ")}</span>}
+            </span>
+          </div>
+        );
+      })()}
 
       <div style={{ display: "grid", gridTemplateColumns: cols, gap: 6, marginBottom: 6 }}>
         <span style={colStyle}>Set</span>
@@ -1510,11 +1546,15 @@ function ExerciseCard(props) {
         {live && <span></span>}
       </div>
 
-      {ex.sets.map((s, si) => (
+      {ex.sets.map((s, si) => {
+        const goal = s.warmup ? null : (s.goal || (plan && plan.repGoal) || (target && target.repLow) || null);
+        const current = live && !s.done && !s.warmup && si === ex.sets.findIndex((x) => !x.done && !x.warmup);
+        return (
+        <div key={si}>
         <SwipeSetRow
-          key={si}
           s={s} si={si} live={live} cols={cols}
-          repHint={target && !s.warmup ? (target.repLow === target.repHigh ? String(target.repLow) : target.repLow + "-" + target.repHigh) : "reps"}
+          goal={goal}
+          repHint={s.warmup ? "reps" : goal ? String(goal) : target ? target.repLow + "-" + target.repHigh : "reps"}
           onUpdateSet={onUpdateSet}
           onToggleWarmup={onToggleWarmup}
           onToggleDone={onToggleDone}
@@ -1524,7 +1564,20 @@ function ExerciseCard(props) {
           onOpenNote={() => setNoteOpen(si)}
           onCloseNote={() => setNoteOpen(null)}
         />
-      ))}
+        {current && onBumpWeight && (
+          <div style={{ display: "grid", gridTemplateColumns: "1.5fr 1fr", gap: 8, margin: "4px 0 10px" }}>
+            <div style={quickGroup}>
+              {[-5, 5, 10].map((d) => <button key={d} onClick={() => onBumpWeight(si, d)} aria-label={(d > 0 ? "add " : "remove ") + Math.abs(d) + " pounds"} style={quickBtn}>{d > 0 ? "+" + d : "−" + Math.abs(d)}</button>)}
+            </div>
+            <div style={quickGroup}>
+              <button onClick={() => onBumpReps(si, -1, goal)} aria-label="one less rep" style={quickBtn}>−1</button>
+              <button onClick={() => onBumpReps(si, 1, goal)} aria-label="one more rep" style={quickBtn}>+1</button>
+            </div>
+          </div>
+        )}
+        </div>
+        );
+      })}
 
       <button onClick={onAddSet} style={{ width: "100%", background: "none", border: "1px dashed #d1d5db", borderRadius: 8, padding: "10px", color: "#9ca3af", fontSize: 13, fontWeight: 500, minHeight: 44, marginTop: 4 }}>+ Add Set</button>
     </div>
@@ -1533,7 +1586,7 @@ function ExerciseCard(props) {
 
 // One set row with swipe-left-to-reveal-delete (pointer events, works on touch + mouse)
 function SwipeSetRow(props) {
-  const { s, si, live, cols, repHint, onUpdateSet, onToggleWarmup, onToggleDone, onPlates, onRemoveSet, noteOpen, onOpenNote, onCloseNote } = props;
+  const { s, si, live, cols, repHint, goal, onUpdateSet, onToggleWarmup, onToggleDone, onPlates, onRemoveSet, noteOpen, onOpenNote, onCloseNote } = props;
   const REVEAL = 76;
   const [open, setOpen] = useState(false);
   const frontRef = useRef(null);
@@ -1584,7 +1637,7 @@ function SwipeSetRow(props) {
             </div>
             <input type="number" inputMode="numeric" value={s.reps} onChange={(e) => onUpdateSet(si, "reps", e.target.value)} style={Object.assign({}, inputStyle, inputExtras)} placeholder={repHint || "reps"} />
             {live && (
-              <button onClick={() => onToggleDone(si)} aria-label="complete set" style={{ background: s.done ? "#22c55e" : "#fff", border: "2px solid " + (s.done ? "#22c55e" : "#d1d5db"), borderRadius: 8, minHeight: 44, display: "flex", alignItems: "center", justifyContent: "center", padding: 0 }}>
+              <button onClick={() => onToggleDone(si, goal)} aria-label="complete set" style={{ background: s.done ? "#22c55e" : "#fff", border: "2px solid " + (s.done ? "#22c55e" : "#d1d5db"), borderRadius: 8, minHeight: 44, display: "flex", alignItems: "center", justifyContent: "center", padding: 0 }}>
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={s.done ? "#fff" : "#d1d5db"} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6L9 17l-5-5" /></svg>
               </button>
             )}
@@ -1600,6 +1653,8 @@ function SwipeSetRow(props) {
   );
 }
 const doneInput = { background: "#f0fdf4", borderColor: "#bbf7d0" };
+const quickGroup = { display: "flex", gap: 4, background: "#f3f6fa", borderRadius: 12, padding: 4 };
+const quickBtn = { flex: 1, minHeight: 40, background: "#fff", border: "1px solid #e3e8ef", borderRadius: 9, fontSize: 14, fontWeight: 700, color: "#1a2332", padding: 0, fontVariantNumeric: "tabular-nums" };
 const warmupInput = { background: "#eff5ff", borderColor: "#cfe0fb" };
 const noteInput = { width: "100%", boxSizing: "border-box", marginTop: 6, background: "#f7f9fc", border: "1px solid #e3e8ef", borderRadius: 8, padding: "8px 10px", fontSize: 16, color: "#475467", outline: "none" };
 const noteAddBtn = { background: "none", border: "none", color: "#c7ccd4", fontSize: 12, fontWeight: 500, padding: "4px 2px 0", marginTop: 2 };
