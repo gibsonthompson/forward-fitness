@@ -1,5 +1,27 @@
 // Shared design tokens and inline styles for the app.
 
+// Keep --vv-h / --vv-top in sync with the visible area, so sheets and dialogs sit above the
+// on-screen keyboard instead of behind it (iOS keeps fixed elements on the full layout height).
+export function installViewportVars() {
+  if (typeof window === "undefined" || window.__ffViewportVars) return;
+  window.__ffViewportVars = true;
+  const root = document.documentElement;
+  const vv = window.visualViewport;
+  let raf = 0;
+  const apply = () => {
+    raf = 0;
+    const h = vv ? vv.height : window.innerHeight;
+    const top = vv ? Math.max(0, vv.offsetTop) : 0;
+    root.style.setProperty("--vv-h", Math.round(h) + "px");
+    root.style.setProperty("--vv-top", Math.round(top) + "px");
+  };
+  const schedule = () => { if (!raf) raf = requestAnimationFrame(apply); };
+  apply();
+  if (vv) { vv.addEventListener("resize", schedule); vv.addEventListener("scroll", schedule); }
+  window.addEventListener("resize", schedule);
+  window.addEventListener("orientationchange", schedule);
+}
+
 
 // Elevation scale: tight ambient-occlusion shadow + softer ambient shadow, consistent downward light.
 export const shadowSm = "0 1px 2px rgba(16,24,40,.04), 0 2px 8px rgba(16,24,40,.05)";
@@ -16,8 +38,8 @@ export const labelStyle = { fontSize: 12, fontWeight: 600, color: "#9ca3af", mar
 export const colStyle = { fontSize: 11, fontWeight: 500, color: "#9ca3af", textAlign: "center" };
 export const navBtnStyle = { background: "#fff", border: "1px solid " + BORDER, borderRadius: 12, width: 40, height: 40, fontSize: 20, color: "#6b7280", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: shadowSm };
 export const closeBtn = { background: "none", border: "none", color: "#d1d5db", fontSize: 20, padding: 8, minHeight: 40, display: "flex", alignItems: "center", justifyContent: "center" };
-export const overlay = { position: "fixed", inset: 0, background: "rgba(16,24,40,.42)", backdropFilter: "blur(2px)", WebkitBackdropFilter: "blur(2px)", zIndex: 200, display: "flex", alignItems: "center", justifyContent: "center", padding: "16px" };
-export const sheet = { background: "#fff", borderRadius: 22, padding: "20px", width: "100%", maxWidth: 480, maxHeight: "88vh", overflow: "hidden", display: "flex", flexDirection: "column", boxShadow: shadowCard, animation: "popIn .2s cubic-bezier(.22,1,.36,1)" };
+export const overlay = { position: "fixed", top: "var(--vv-top, 0px)", left: 0, right: 0, height: "var(--vv-h, 100dvh)", background: "rgba(16,24,40,.42)", backdropFilter: "blur(2px)", WebkitBackdropFilter: "blur(2px)", zIndex: 200, display: "flex", alignItems: "center", justifyContent: "center", padding: "16px" };
+export const sheet = { background: "#fff", borderRadius: 22, padding: "20px", width: "100%", maxWidth: 480, maxHeight: "calc(var(--vv-h, 100dvh) - 32px)", overflow: "hidden", display: "flex", flexDirection: "column", boxShadow: shadowCard, animation: "popIn .2s cubic-bezier(.22,1,.36,1)" };
 export const sheetHead = { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 };
 export const xBtn = { background: "#f3f4f6", border: "none", borderRadius: 50, width: 36, height: 36, fontSize: 18, color: "#6b7280", display: "flex", alignItems: "center", justifyContent: "center" };
 export const primaryBtn = { width: "100%", background: "linear-gradient(180deg,#2b7cf0,#1a73e8)", color: "#fff", border: "none", borderRadius: 14, padding: "18px", fontSize: 16, fontWeight: 700, minHeight: 56, boxShadow: shadowPrimary };

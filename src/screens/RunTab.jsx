@@ -109,7 +109,7 @@ function Sheet(props) {
   useEffect(() => { if (bodyRef.current) bodyRef.current.scrollTop = 0; }, [props.scrollKey]);
   return (
     <div style={Object.assign({}, overlay, { alignItems: "flex-end", padding: 0 })} onClick={props.onClose}>
-      <div onClick={(e) => e.stopPropagation()} style={Object.assign({}, sheet, { borderRadius: "22px 22px 0 0", maxWidth: 520, maxHeight: "92dvh", paddingBottom: "max(20px, env(safe-area-inset-bottom))", animation: "slideUp .28s cubic-bezier(.22,1,.36,1)" })}>
+      <div onClick={(e) => e.stopPropagation()} style={Object.assign({}, sheet, { borderRadius: "22px 22px 0 0", maxWidth: 520, maxHeight: "calc(var(--vv-h, 100dvh) - 24px)", paddingBottom: "max(20px, env(safe-area-inset-bottom))", animation: "slideUp .28s cubic-bezier(.22,1,.36,1)" })}>
         <div style={sheetHead}>
           <h2 style={{ fontSize: 18, fontWeight: 700, margin: 0 }}>{props.title}</h2>
           <button onClick={props.onClose} style={xBtn} aria-label="Close">✕</button>

@@ -1,12 +1,16 @@
 import { useState, useEffect, useRef } from "react";
 import { supabase } from "./supabaseClient";
 import { shadowSm, shadowPrimary, BORDER, cardStyle, inputStyle, fieldStyle, labelStyle, colStyle, closeBtn, overlay, sheet, sheetHead, xBtn, primaryBtn } from "./ui/theme";
-import { appConfirm, useNoZoom, ConfirmHost } from "./ui/confirm";
+import { appConfirm, useNoZoom, useScrollLock, ConfirmHost } from "./ui/confirm";
 import { Segmented, Dropdown, LineChart, BarChart } from "./ui/components";
 import RunTab from "./screens/RunTab";
 import { loadRunning, runningCoachContext, todayRunnerStrength, markRunnerStrengthDone, RUNNER_STRENGTH } from "./services/running";
 import ProposalCard from "./screens/ProposalCard";
 import { createAccount } from "./services/signup";
+import { defaultTarget, cleanTarget, targetLabel, estimateStartWeight, guessGroup, titleCase } from "./lib/lifting";
+import { installViewportVars } from "./ui/theme";
+
+installViewportVars();
 
 // ─── Config ───
 const DEFAULT_WEIGHT = 180;
@@ -810,7 +814,7 @@ function Main(props) {
   }
   async function updateSplit(split) {
     if (!split || !split.id) return false;
-    const updated = currentSplits.map((s) => (s.id === split.id ? { id: split.id, name: split.name, exercises: split.exercises } : s));
+    const updated = currentSplits.map((s) => (s.id === split.id ? { id: split.id, name: split.name, exercises: split.exercises, targets: split.targets || {} } : s));
     const ok = await saveSplits(updated);
     if (ok) flash("Workout updated");
     return ok;
@@ -1108,16 +1112,34 @@ function WorkoutTab(props) {
     if (workout.exercises.length > 0) localStorage.setItem("ff-draft", JSON.stringify(Object.assign({}, workout, { splitId: activeSplitId, startedAt })));
   }, [workout, activeSplitId, startedAt]);
 
-  function prefillSets(exId) {
+  // Sets and rep range for an exercise: the workout's saved target, or a research-based default.
+  function targetFor(exId, splitArg) {
+    const split = splitArg !== undefined ? splitArg : (activeSplitId ? splits.find((s) => s.id === activeSplitId) : null);
+    const saved = split && split.targets ? split.targets[exId] : null;
+    return { t: cleanTarget(saved, findEx(exId)), custom: !!saved };
+  }
+
+  function prefillSets(exId, splitArg) {
+    const tg = targetFor(exId, splitArg);
+    const blank = (w) => ({ weight: w != null ? String(w) : "", reps: "", warmup: false, done: false, note: "" });
     const last = getLast(workouts, exId);
     if (last && last.sets && last.sets.length > 0) {
-      return last.sets.map((s) => ({ weight: String(s.weight || ""), reps: String(s.reps || ""), warmup: !!s.warmup, done: false, note: "" }));
+      const rows = last.sets.map((s) => ({ weight: String(s.weight || ""), reps: String(s.reps || ""), warmup: !!s.warmup, done: false, note: "" }));
+      if (!tg.custom) return rows;
+      // A set count was chosen for this workout: keep warm-ups, then match the work sets to it.
+      const warm = rows.filter((r) => r.warmup);
+      const work = rows.filter((r) => !r.warmup);
+      const out = work.slice(0, tg.t.sets);
+      const tail = work.length ? work[work.length - 1] : blank(null);
+      while (out.length < tg.t.sets) out.push(Object.assign({}, tail));
+      return warm.concat(out);
     }
-    return [{ weight: "", reps: "", warmup: false, done: false, note: "" }];
+    const est = estimateStartWeight(findEx(exId), workouts, allExercises());
+    return Array.from({ length: tg.t.sets }, () => blank(est ? est.weight : null));
   }
 
   function loadSplit(split) {
-    const list = (split.exercises || []).map((exId) => ({ exerciseId: exId, sets: prefillSets(exId) }));
+    const list = (split.exercises || []).map((exId) => ({ exerciseId: exId, sets: prefillSets(exId, split.id ? split : null) }));
     setActiveSplitId(split.id || null);
     if (list.length === 0) { setPicker(true); return; } // a named day with no exercises yet: pick the first one
     setStartedAt(Date.now());
@@ -1366,6 +1388,8 @@ function WorkoutTab(props) {
           exercise={ex}
           dbEx={findEx(ex.exerciseId)}
           last={getLast(workouts, ex.exerciseId)}
+          target={targetFor(ex.exerciseId).t}
+          estimate={getLast(workouts, ex.exerciseId) ? null : estimateStartWeight(findEx(ex.exerciseId), workouts, allExercises())}
           live
           onUpdateSet={(si, f, v) => updateSet(exIdx, si, f, v)}
           onToggleDone={(si) => toggleDone(exIdx, si)}
@@ -1442,7 +1466,7 @@ function WorkoutTab(props) {
 
 // ─── EXERCISE CARD (shared by live session + edit) ───
 function ExerciseCard(props) {
-  const { exercise: ex, dbEx, last, live, onUpdateSet, onToggleDone, onToggleWarmup, onAddSet, onRemoveSet, onRemove, onPlates, onMove, canMoveUp, canMoveDown } = props;
+  const { exercise: ex, dbEx, last, target, estimate, live, onUpdateSet, onToggleDone, onToggleWarmup, onAddSet, onRemoveSet, onRemove, onPlates, onMove, canMoveUp, canMoveDown } = props;
   const [noteOpen, setNoteOpen] = useState(null);
   const cols = live ? "28px 1fr 1fr 46px" : "28px 1fr 1fr";
   const moveBtn = { background: "#f3f4f6", border: "none", borderRadius: 8, width: 32, height: 32, fontSize: 15, color: "#6b7280", display: "flex", alignItems: "center", justifyContent: "center", padding: 0 };
@@ -1451,7 +1475,10 @@ function ExerciseCard(props) {
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 8 }}>
         <div style={{ minWidth: 0 }}>
           <div style={{ fontSize: 16, fontWeight: 600 }}>{dbEx ? dbEx.name : ex.exerciseId}</div>
-          <div style={{ fontSize: 12, color: "#9ca3af", marginTop: 2 }}>{dbEx ? dbEx.group : ""}</div>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 3, flexWrap: "wrap" }}>
+            <span style={{ fontSize: 12, color: "#9ca3af" }}>{dbEx ? dbEx.group : ""}</span>
+            {live && target && <span style={{ fontSize: 11.5, fontWeight: 700, color: "#1a73e8", background: "#eef4ff", borderRadius: 6, padding: "2px 7px" }}>Target {targetLabel(target)}</span>}
+          </div>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
           {live && onMove && (
@@ -1464,6 +1491,11 @@ function ExerciseCard(props) {
         </div>
       </div>
 
+      {live && !last && estimate && (
+        <div style={{ background: "#f0f5ff", borderRadius: 8, padding: "8px 12px", marginBottom: 10, fontSize: 12.5, color: "#3b5b8f", lineHeight: 1.45, textWrap: "pretty" }}>
+          First time? {estimate.weight} lbs is a starting estimate from your {estimate.from}. Adjust after your first set so you finish with 1 to 3 reps left.
+        </div>
+      )}
       {live && last && (
         <div style={{ background: "#f9fafb", borderRadius: 8, padding: "8px 12px", marginBottom: 10, fontSize: 13, color: "#6b7280" }}>
           <b style={{ color: "#9ca3af", fontWeight: 600, fontSize: 11 }}>LAST: </b>
@@ -1482,6 +1514,7 @@ function ExerciseCard(props) {
         <SwipeSetRow
           key={si}
           s={s} si={si} live={live} cols={cols}
+          repHint={target && !s.warmup ? (target.repLow === target.repHigh ? String(target.repLow) : target.repLow + "-" + target.repHigh) : "reps"}
           onUpdateSet={onUpdateSet}
           onToggleWarmup={onToggleWarmup}
           onToggleDone={onToggleDone}
@@ -1500,7 +1533,7 @@ function ExerciseCard(props) {
 
 // One set row with swipe-left-to-reveal-delete (pointer events, works on touch + mouse)
 function SwipeSetRow(props) {
-  const { s, si, live, cols, onUpdateSet, onToggleWarmup, onToggleDone, onPlates, onRemoveSet, noteOpen, onOpenNote, onCloseNote } = props;
+  const { s, si, live, cols, repHint, onUpdateSet, onToggleWarmup, onToggleDone, onPlates, onRemoveSet, noteOpen, onOpenNote, onCloseNote } = props;
   const REVEAL = 76;
   const [open, setOpen] = useState(false);
   const frontRef = useRef(null);
@@ -1549,7 +1582,7 @@ function SwipeSetRow(props) {
               <input type="number" inputMode="decimal" value={s.weight} onChange={(e) => onUpdateSet(si, "weight", e.target.value)} style={Object.assign({}, inputStyle, inputExtras)} placeholder="lbs" />
               {live && Number(s.weight) > BAR_WEIGHT && <button onClick={() => onPlates(Number(s.weight))} aria-label="plates" style={{ position: "absolute", right: 2, top: "50%", transform: "translateY(-50%)", background: "none", border: "none", color: "#c7ccd4", fontSize: 11, padding: 4 }}>▦</button>}
             </div>
-            <input type="number" inputMode="numeric" value={s.reps} onChange={(e) => onUpdateSet(si, "reps", e.target.value)} style={Object.assign({}, inputStyle, inputExtras)} placeholder="reps" />
+            <input type="number" inputMode="numeric" value={s.reps} onChange={(e) => onUpdateSet(si, "reps", e.target.value)} style={Object.assign({}, inputStyle, inputExtras)} placeholder={repHint || "reps"} />
             {live && (
               <button onClick={() => onToggleDone(si)} aria-label="complete set" style={{ background: s.done ? "#22c55e" : "#fff", border: "2px solid " + (s.done ? "#22c55e" : "#d1d5db"), borderRadius: 8, minHeight: 44, display: "flex", alignItems: "center", justifyContent: "center", padding: 0 }}>
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={s.done ? "#fff" : "#d1d5db"} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6L9 17l-5-5" /></svg>
@@ -1599,6 +1632,7 @@ function PlateModal(props) {
 
 // ─── EXERCISE PICKER (search + create, single or multi select) ───
 function Picker(props) {
+  useScrollLock(true);
   const multi = !!props.multi;
   const selected = new Set(props.selectedIds || []);
   const [filter, setFilter] = useState("All");
@@ -1611,9 +1645,20 @@ function Picker(props) {
 
   const source = allExercises();
   let list = filter === "All" ? source : source.filter((e) => e.group === filter);
-  if (q.trim()) {
-    const term = q.trim().toLowerCase();
-    list = list.filter((e) => e.name.toLowerCase().includes(term) || e.group.toLowerCase().includes(term));
+  const term = q.trim().toLowerCase();
+  if (term) {
+    // Match every word, in any order ("db incline" finds "Incline DB Press").
+    const words = term.split(/\s+/);
+    list = list.filter((e) => { const hay = (e.name + " " + e.group).toLowerCase(); return words.every((w) => hay.includes(w)); });
+  }
+  const exact = term && source.some((e) => e.name.toLowerCase() === term);
+
+  // Open the create form already filled in from what they typed.
+  function startCreate() {
+    const name = titleCase(q);
+    setNewName(name);
+    setNewGroup(guessGroup(name, filter !== "All" ? filter : GROUPS[0]));
+    setCreating(true);
   }
 
   function pick(id) {
@@ -1638,7 +1683,7 @@ function Picker(props) {
 
   return (
     <div style={overlay}>
-      <div style={Object.assign({}, sheet, { maxHeight: "85vh" })}>
+      <div style={Object.assign({}, sheet, { maxHeight: "calc(var(--vv-h, 100dvh) - 32px)" })}>
         <div style={Object.assign({}, sheetHead, { flexShrink: 0 })}>
           <h2 style={{ fontSize: 18, fontWeight: 700, margin: 0 }}>{creating ? "New Exercise" : multi ? "Choose Exercises" : "Add Exercise"}</h2>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -1650,32 +1695,43 @@ function Picker(props) {
         {creating ? (
           <div style={{ flex: 1, overflowY: "auto" }}>
             <div style={labelStyle}>Exercise Name</div>
-            <input autoFocus value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="e.g. Incline DB Curl" style={Object.assign({}, fieldStyle, { marginBottom: 16 })} onKeyDown={(e) => { if (e.key === "Enter") createExercise(); }} />
+            <input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="e.g. Incline DB Curl" enterKeyHint="done" style={Object.assign({}, fieldStyle, { marginBottom: 16 })} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} />
             <div style={labelStyle}>Muscle Group</div>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
               {GROUPS.map((g) => (
                 <button key={g} onClick={() => setNewGroup(g)} style={{ background: newGroup === g ? "#1a73e8" : "#fff", color: newGroup === g ? "#fff" : "#374151", border: newGroup === g ? "2px solid #1a73e8" : "2px solid #eaeef3", borderRadius: 20, padding: "8px 14px", fontSize: 13, fontWeight: 600, minHeight: 40 }}>{g}</button>
               ))}
             </div>
-            <p style={{ fontSize: 12, color: "#9ca3af", marginTop: 8 }}>{areaForGroup(newGroup) === "lower" ? "Lower body: weight jumps of 10 lbs when you progress." : "Upper body: weight jumps of 5 lbs when you progress."}</p>
+            <p style={{ fontSize: 12.5, color: "#6b7280", marginTop: 8, lineHeight: 1.5, textWrap: "pretty" }}>Suggested target: {targetLabel(defaultTarget({ id: "", name: newName, group: newGroup }))} reps. {areaForGroup(newGroup) === "lower" ? "Lower body moves up 10 lbs at a time." : "Upper body moves up 5 lbs at a time."}</p>
             <div style={{ display: "flex", gap: 8, marginTop: 16 }}>
-              <button onClick={() => setCreating(false)} style={{ background: "#f3f4f6", color: "#374151", border: "none", borderRadius: 12, padding: "14px 18px", fontSize: 14, fontWeight: 700, minHeight: 48 }}>Back</button>
-              <button onClick={createExercise} disabled={busy || !newName.trim()} style={{ flex: 1, background: busy || !newName.trim() ? "#9cb8e8" : "#1a73e8", color: "#fff", border: "none", borderRadius: 12, padding: "14px", fontSize: 15, fontWeight: 700, minHeight: 48 }}>{busy ? "Saving..." : multi ? "Create & Select" : "Create & Add"}</button>
+              <button onClick={() => setCreating(false)} style={{ background: "#f3f4f6", color: "#374151", border: "none", borderRadius: 12, padding: "14px 18px", fontSize: 14, fontWeight: 700, minHeight: 48 }}>Back To Search</button>
+              <button onClick={createExercise} disabled={busy || !newName.trim()} style={{ flex: 1, background: busy || !newName.trim() ? "#9cb8e8" : "#1a73e8", color: "#fff", border: "none", borderRadius: 12, padding: "14px", fontSize: 15, fontWeight: 700, minHeight: 48 }}>{busy ? "Saving..." : multi ? "Create And Select" : "Create And Add"}</button>
             </div>
           </div>
         ) : (
           <>
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search exercises" style={Object.assign({}, fieldStyle, { marginBottom: 12, flexShrink: 0 })} />
+            <div style={{ position: "relative", marginBottom: 12, flexShrink: 0 }}>
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search or type a new exercise" enterKeyHint={list.length ? "search" : "done"} onKeyDown={(e) => { if (e.key === "Enter" && term && !list.length && props.onCreate) startCreate(); }} style={Object.assign({}, fieldStyle, { paddingRight: q ? 44 : 16 })} />
+              {q && <button onClick={() => setQ("")} aria-label="Clear search" style={{ position: "absolute", right: 8, top: "50%", transform: "translateY(-50%)", width: 30, height: 30, borderRadius: "50%", border: "none", background: "#e5e9f0", color: "#6b7280", fontSize: 13, display: "flex", alignItems: "center", justifyContent: "center", padding: 0 }}>✕</button>}
+            </div>
             <div style={{ display: "flex", gap: 8, overflowX: "auto", overflowY: "hidden", paddingBottom: 12, marginBottom: 12, borderBottom: "1px solid #f3f4f6", WebkitOverflowScrolling: "touch", flexShrink: 0 }}>
               {["All"].concat(GROUPS).map((g) => (
                 <button key={g} onClick={() => setFilter(g)} style={{ background: filter === g ? "#1a73e8" : "#fff", color: filter === g ? "#fff" : "#374151", border: filter === g ? "2px solid #1a73e8" : "2px solid #eaeef3", borderRadius: 24, padding: "10px 20px", fontSize: 14, fontWeight: 600, whiteSpace: "nowrap", flexShrink: 0, minHeight: 44 }}>{g}</button>
               ))}
             </div>
-            {props.onCreate && (
-              <button onClick={() => setCreating(true)} style={{ width: "100%", background: "#f0f5ff", border: "1px dashed #1a73e8", borderRadius: 12, padding: "14px", color: "#1a73e8", fontSize: 14, fontWeight: 700, marginBottom: 12, minHeight: 48, flexShrink: 0 }}>+ Create New Exercise</button>
-            )}
+            {props.onCreate && (term && !exact ? (
+              <button onClick={startCreate} style={{ display: "flex", alignItems: "center", gap: 12, width: "100%", textAlign: "left", background: "#f0f5ff", border: "1px solid #cfe0fb", borderRadius: 12, padding: "12px 14px", marginBottom: 12, minHeight: 56, flexShrink: 0 }}>
+                <span style={{ flexShrink: 0, width: 32, height: 32, borderRadius: 10, background: "#1a73e8", color: "#fff", fontSize: 20, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center" }}>+</span>
+                <span style={{ minWidth: 0 }}>
+                  <span style={{ display: "block", fontSize: 15, fontWeight: 700, color: "#1a2332", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>Create "{titleCase(q)}"</span>
+                  <span style={{ display: "block", fontSize: 12.5, color: "#6b7280", marginTop: 1 }}>{list.length ? "Not what you want? Make it a new exercise." : "No match yet. Add it as a new exercise."}</span>
+                </span>
+              </button>
+            ) : (
+              <button onClick={startCreate} style={{ width: "100%", background: "#f0f5ff", border: "1px dashed #1a73e8", borderRadius: 12, padding: "14px", color: "#1a73e8", fontSize: 14, fontWeight: 700, marginBottom: 12, minHeight: 48, flexShrink: 0 }}>+ Create New Exercise</button>
+            ))}
             <div style={{ flex: 1, overflowY: "auto" }}>
-              {list.length === 0 && <p style={{ color: "#9ca3af", textAlign: "center", padding: 20, fontSize: 14 }}>No matches</p>}
+              {list.length === 0 && !props.onCreate && <p style={{ color: "#9ca3af", textAlign: "center", padding: 20, fontSize: 14 }}>No matches</p>}
               {list.map((e) => {
                 const sel = selected.has(e.id);
                 return (
@@ -1706,7 +1762,18 @@ function SplitBuilder(props) {
   const editing = !!(props.initial && props.initial.id);
   const [name, setName] = useState(props.initial ? props.initial.name || "" : "");
   const [ids, setIds] = useState(props.initial && props.initial.exercises ? props.initial.exercises.slice() : []);
+  const [targets, setTargets] = useState(() => Object.assign({}, (props.initial && props.initial.targets) || {}));
+  const [openTarget, setOpenTarget] = useState(null);
   const [picking, setPicking] = useState(false);
+
+  function setTarget(id, key, val) {
+    setTargets((prev) => {
+      const cur = Object.assign({}, cleanTarget(prev[id], findEx(id)), prev[id] || {});
+      cur[key] = val;
+      return Object.assign({}, prev, { [id]: cur });
+    });
+  }
+  function resetTarget(id) { setTargets((prev) => { const n = Object.assign({}, prev); delete n[id]; return n; }); }
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
@@ -1727,7 +1794,9 @@ function SplitBuilder(props) {
     if (!name.trim()) { setErr("Give this workout a name"); return; }
     setBusy(true);
     let ok = true;
-    const payload = { name: name.trim(), exercises: ids };
+    const kept = {};
+    ids.forEach((id) => { if (targets[id]) kept[id] = cleanTarget(targets[id], findEx(id)); });
+    const payload = { name: name.trim(), exercises: ids, targets: kept };
     if (editing) payload.id = props.initial.id;
     if (props.onSave) ok = await props.onSave(payload);
     setBusy(false);
@@ -1736,7 +1805,7 @@ function SplitBuilder(props) {
 
   return (
     <div style={overlay}>
-      <div style={Object.assign({}, sheet, { maxHeight: "92vh" })}>
+      <div style={Object.assign({}, sheet, { maxHeight: "calc(var(--vv-h, 100dvh) - 32px)" })}>
         <div style={Object.assign({}, sheetHead, { flexShrink: 0 })}>
           <h2 style={{ fontSize: 18, fontWeight: 700, margin: 0 }}>{editing ? "Edit Workout" : "New Workout"}</h2>
           <button onClick={props.onClose} style={xBtn}>✕</button>
@@ -1753,16 +1822,45 @@ function SplitBuilder(props) {
           {ids.length === 0 && <p style={{ color: "#9ca3af", fontSize: 14, padding: "8px 0 16px", textWrap: "pretty" }}>No exercises yet. You can save it with just a name and add exercises the first time you train it.</p>}
           {ids.map((id, i) => {
             const ex = findEx(id);
+            const t = cleanTarget(targets[id], ex);
+            const isOpen = openTarget === id;
+            const numIn = { background: "#f7f9fc", border: "1px solid #e3e8ef", borderRadius: 10, color: "#1a2332", padding: "10px 4px", fontSize: 16, fontWeight: 700, textAlign: "center", outline: "none", width: "100%", minHeight: 44 };
+            const raw = targets[id] || t;
             return (
-              <div key={id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 0", borderBottom: "1px solid #f3f4f6" }}>
+              <div key={id} style={{ borderBottom: "1px solid #f3f4f6" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 0" }}>
                 <span style={{ fontSize: 13, fontWeight: 700, color: "#9ca3af", width: 20, textAlign: "center" }}>{i + 1}</span>
-                <span style={{ flex: 1, fontSize: 15, fontWeight: 500, minWidth: 0 }}>{ex ? ex.name : id}</span>
+                <span style={{ flex: 1, minWidth: 0 }}>
+                  <span style={{ display: "block", fontSize: 15, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{ex ? ex.name : id}</span>
+                  <span style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 3 }}>
+                    <button onClick={() => setOpenTarget(isOpen ? null : id)} style={{ background: isOpen ? "#1a73e8" : "#eef4ff", color: isOpen ? "#fff" : "#1a73e8", border: "none", borderRadius: 7, padding: "3px 9px", fontSize: 12.5, fontWeight: 700, whiteSpace: "nowrap" }}>{targetLabel(t)} reps</button>
+                    {!targets[id] && <span style={{ fontSize: 12, color: "#9ca3af", whiteSpace: "nowrap" }}>Suggested</span>}
+                  </span>
+                </span>
                 <button onClick={() => move(i, -1)} disabled={i === 0} aria-label="up" style={{ background: "#f3f4f6", border: "none", borderRadius: 8, width: 34, height: 34, fontSize: 16, color: i === 0 ? "#d1d5db" : "#6b7280" }}>↑</button>
                 <button onClick={() => move(i, 1)} disabled={i === ids.length - 1} aria-label="down" style={{ background: "#f3f4f6", border: "none", borderRadius: 8, width: 34, height: 34, fontSize: 16, color: i === ids.length - 1 ? "#d1d5db" : "#6b7280" }}>↓</button>
                 <button onClick={() => remove(id)} aria-label="remove" style={{ background: "none", border: "none", color: "#d1d5db", fontSize: 18, width: 30 }}>✕</button>
               </div>
+              {isOpen && (
+                <div style={{ background: "#f8fafd", border: "1px solid #e8eef7", borderRadius: 12, padding: 12, marginBottom: 10 }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>
+                    {[["sets", "Sets"], ["repLow", "Reps From"], ["repHigh", "Reps To"]].map(([k, lab]) => (
+                      <label key={k} style={{ display: "block" }}>
+                        <span style={{ display: "block", fontSize: 11.5, fontWeight: 600, color: "#6b7280", marginBottom: 5, textAlign: "center" }}>{lab}</span>
+                        <input type="number" inputMode="numeric" min="1" value={raw[k] === undefined ? "" : raw[k]} onChange={(e) => setTarget(id, k, e.target.value)} onBlur={() => setTargets((prev) => prev[id] ? Object.assign({}, prev, { [id]: cleanTarget(prev[id], ex) }) : prev)} style={numIn} />
+                      </label>
+                    ))}
+                  </div>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 10, gap: 10 }}>
+                    <span style={{ fontSize: 12, color: "#6b7280", lineHeight: 1.4 }}>Suggested: {targetLabel(defaultTarget(ex))} reps</span>
+                    {targets[id] && <button onClick={() => resetTarget(id)} style={{ background: "none", border: "none", color: "#1a73e8", fontSize: 13, fontWeight: 700, padding: "6px 0", flexShrink: 0 }}>Use Suggested</button>}
+                  </div>
+                </div>
+              )}
+              </div>
             );
           })}
+          {ids.length > 0 && <p style={{ fontSize: 12.5, color: "#6b7280", lineHeight: 1.5, margin: "12px 0 4px", textWrap: "pretty" }}>Tap a target to change it. Suggested targets follow the research: anywhere from about 6 to 30 reps builds muscle when each set ends 1 to 3 reps short of failure, so heavy lifts get lower reps and isolation moves get higher reps.</p>}
           {err && <div style={{ fontSize: 13, fontWeight: 600, color: "#dc2626", marginTop: 12 }}>{err}</div>}
         </div>
         <button onClick={save} disabled={busy} style={{ width: "100%", background: busy ? "#9cb8e8" : "#1a73e8", color: "#fff", border: "none", borderRadius: 12, padding: "16px", fontSize: 15, fontWeight: 700, minHeight: 52, marginTop: 8 }}>{busy ? "Saving..." : editing ? "Save Changes" : "Save Workout"}</button>
@@ -1786,7 +1884,7 @@ function PlanLibrary(props) {
   }
   return (
     <div style={overlay}>
-      <div style={Object.assign({}, sheet, { maxHeight: "92vh" })}>
+      <div style={Object.assign({}, sheet, { maxHeight: "calc(var(--vv-h, 100dvh) - 32px)" })}>
         <div style={Object.assign({}, sheetHead, { flexShrink: 0 })}>
           <h2 style={{ fontSize: 18, fontWeight: 700, margin: 0 }}>Workout Plans</h2>
           <button onClick={props.onClose} style={xBtn}>✕</button>
@@ -1852,7 +1950,7 @@ function EditWorkoutModal(props) {
 
   return (
     <div style={overlay}>
-      <div style={Object.assign({}, sheet, { maxHeight: "92vh" })}>
+      <div style={Object.assign({}, sheet, { maxHeight: "calc(var(--vv-h, 100dvh) - 32px)" })}>
         <div style={sheetHead}>
           <h2 style={{ fontSize: 18, fontWeight: 700, margin: 0 }}>Edit Workout</h2>
           <button onClick={props.onClose} style={xBtn}>✕</button>
