@@ -1361,7 +1361,7 @@ function WorkoutTab(props) {
               if (todaySplit && otherSplits.length === 0) return null; // today's split is the only one
               return (
                 <div style={{ marginBottom: 20 }}>
-                  <button onClick={() => setSplitsOpen(!splitsOpen)} style={{ display: "flex", alignItems: "center", gap: 6, background: "none", border: "none", padding: "6px 0", color: "#6b7280", fontSize: 13, fontWeight: 700, letterSpacing: ".02em", textTransform: "uppercase" }}>
+                  <button onClick={() => setSplitsOpen(!splitsOpen)} style={{ display: "flex", alignItems: "center", gap: 6, background: "none", border: "none", padding: "6px 0", color: "#6b7280", fontSize: 13, fontWeight: 700, letterSpacing: ".02em" }}>
                     Other Workouts
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ transform: splitsOpen ? "rotate(180deg)" : "none", transition: "transform .2s" }}><path d="M6 9l6 6 6-6" /></svg>
                   </button>
@@ -1491,10 +1491,28 @@ function WorkoutTab(props) {
   );
 }
 
+// Goal / suggestion box on an exercise card. Starts collapsed to the headline; the arrow shows the rest.
+function Tip(props) {
+  const t = props.tone;
+  return (
+    <div style={{ background: t.bg, border: "1px solid " + t.bd, borderRadius: 12, marginBottom: 12 }}>
+      <button onClick={props.onToggle} aria-expanded={props.open} style={{ width: "100%", display: "flex", alignItems: "center", gap: 10, background: "none", border: "none", padding: "8px 10px 8px 10px", textAlign: "left" }}>
+        <span style={{ flexShrink: 0, width: 26, height: 26, borderRadius: 8, background: "#fff", display: "flex", alignItems: "center", justifyContent: "center", color: t.ink }}>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d={t.icon} /></svg>
+        </span>
+        <span style={{ flex: 1, minWidth: 0, fontSize: 14.5, fontWeight: 800, color: t.ink, letterSpacing: "-.01em", textWrap: "balance" }}>{props.headline}</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={t.ink} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0, transform: props.open ? "rotate(180deg)" : "none", transition: "transform .2s" }}><path d="M6 9l6 6 6-6" /></svg>
+      </button>
+      {props.open && <div style={{ padding: "0 12px 10px 46px" }}>{props.children}</div>}
+    </div>
+  );
+}
+
 // ─── EXERCISE CARD (shared by live session + edit) ───
 function ExerciseCard(props) {
   const { exercise: ex, dbEx, last, target, plan, estimate, live, onBumpWeight, onBumpReps, onUpdateSet, onToggleDone, onToggleWarmup, onAddSet, onRemoveSet, onRemove, onPlates, onMove, canMoveUp, canMoveDown } = props;
   const [noteOpen, setNoteOpen] = useState(null);
+  const [tipOpen, setTipOpen] = useState(false);
   const cols = live ? "28px 1fr 1fr 46px" : "28px 1fr 1fr";
   const moveBtn = { background: "#f3f4f6", border: "none", borderRadius: 8, width: 32, height: 32, fontSize: 15, color: "#6b7280", display: "flex", alignItems: "center", justifyContent: "center", padding: 0 };
   return (
@@ -1519,28 +1537,24 @@ function ExerciseCard(props) {
       </div>
 
       {live && !last && estimate && (
-        <div style={{ background: "#f0f5ff", borderRadius: 8, padding: "8px 12px", marginBottom: 10, fontSize: 12.5, color: "#3b5b8f", lineHeight: 1.45, textWrap: "pretty" }}>
-          First time? {estimate.weight} lbs is a starting estimate from your {estimate.from}. Adjust after your first set so you finish with 1 to 3 reps left.
-        </div>
+        <Tip open={tipOpen} onToggle={() => setTipOpen(!tipOpen)} tone={{ bg: "#f0f5ff", bd: "#d6e4fd", ink: "#1a5fd0", icon: "M12 2v20M2 12h20" }} headline={"Start At " + estimate.weight + " Lbs"}>
+          <span style={{ display: "block", fontSize: 12.5, color: "#5b6576", lineHeight: 1.45, textWrap: "pretty" }}>A starting estimate from your {estimate.from}. Adjust after your first set so you finish with 1 to 3 reps left.</span>
+        </Tip>
       )}
-      {live && plan && plan.kind !== "first" && (() => {
-        const tone = plan.kind === "add-weight" ? { bg: "#f0fdf4", bd: "#bbf7d0", ink: "#15803d", icon: "M12 19V5M5 12l7-7 7 7" }
-          : plan.kind === "lighten" ? { bg: "#fffbeb", bd: "#fde68a", ink: "#b45309", icon: "M12 5v14M5 12l7 7 7-7" }
-          : plan.kind === "stalled" ? { bg: "#fffbeb", bd: "#fde68a", ink: "#b45309", icon: "M13 2L3 14h9l-1 8 10-12h-9l1-8z" }
-          : { bg: "#eef4ff", bd: "#d6e4fd", ink: "#1a5fd0", icon: "M13 2L3 14h9l-1 8 10-12h-9l1-8z" };
-        return (
-          <div style={{ display: "flex", gap: 10, alignItems: "flex-start", background: tone.bg, border: "1px solid " + tone.bd, borderRadius: 12, padding: "10px 12px", marginBottom: 12 }}>
-            <span style={{ flexShrink: 0, width: 28, height: 28, borderRadius: 8, background: "#fff", display: "flex", alignItems: "center", justifyContent: "center", color: tone.ink }}>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d={tone.icon} /></svg>
-            </span>
-            <span style={{ minWidth: 0 }}>
-              <span style={{ display: "block", fontSize: 15, fontWeight: 800, color: tone.ink, letterSpacing: "-.01em" }}>{plan.headline}</span>
-              <span style={{ display: "block", fontSize: 12.5, color: "#5b6576", marginTop: 2, lineHeight: 1.45, textWrap: "pretty" }}>{plan.detail}</span>
-              {last && <span style={{ display: "block", fontSize: 11.5, color: "#8a94a6", marginTop: 4 }}>Last time: {workSets(last.sets).map((x) => x.weight + "×" + x.reps).join(", ")}</span>}
-            </span>
-          </div>
-        );
-      })()}
+      {live && plan && plan.kind !== "first" && (
+        <Tip
+          open={tipOpen}
+          onToggle={() => setTipOpen(!tipOpen)}
+          tone={plan.kind === "add-weight" ? { bg: "#f0fdf4", bd: "#bbf7d0", ink: "#15803d", icon: "M12 19V5M5 12l7-7 7 7" }
+            : plan.kind === "lighten" ? { bg: "#fffbeb", bd: "#fde68a", ink: "#b45309", icon: "M12 5v14M5 12l7 7 7-7" }
+            : plan.kind === "stalled" ? { bg: "#fffbeb", bd: "#fde68a", ink: "#b45309", icon: "M13 2L3 14h9l-1 8 10-12h-9l1-8z" }
+            : { bg: "#eef4ff", bd: "#d6e4fd", ink: "#1a5fd0", icon: "M13 2L3 14h9l-1 8 10-12h-9l1-8z" }}
+          headline={titleCase(plan.headline)}
+        >
+          <span style={{ display: "block", fontSize: 12.5, color: "#5b6576", lineHeight: 1.45, textWrap: "pretty" }}>{plan.detail}</span>
+          {last && <span style={{ display: "block", fontSize: 11.5, color: "#8a94a6", marginTop: 4 }}>Last time: {workSets(last.sets).map((x) => x.weight + "×" + x.reps).join(", ")}</span>}
+        </Tip>
+      )}
 
       <div style={{ display: "grid", gridTemplateColumns: cols, gap: 6, marginBottom: 6 }}>
         <span style={colStyle}>Set</span>
@@ -2137,7 +2151,7 @@ function YouProgress(props) {
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 12 }}>
         {tiles.map((s, i) => (
           <div key={i} style={{ background: "#fff", borderRadius: 16, padding: "14px 14px 12px", border: "1px solid " + BORDER, boxShadow: shadowSm }}>
-            <div style={{ fontSize: 11, color: "#9ca3af", fontWeight: 700, letterSpacing: ".03em", textTransform: "uppercase" }}>{s.l}</div>
+            <div style={{ fontSize: 11, color: "#9ca3af", fontWeight: 700, letterSpacing: ".03em" }}>{s.l}</div>
             <div style={{ fontSize: 26, fontWeight: 800, color: "#1a2332", margin: "4px 0 2px" }}>{s.v}</div>
             {s.d !== undefined ? <Delta value={s.d} /> : <span style={{ fontSize: 11.5, fontWeight: 700, color: freshPrs ? "#f59e0b" : "#9ca3af" }}>{freshPrs ? "Keep it rolling" : "Last 30 days"}</span>}
           </div>
@@ -2831,7 +2845,7 @@ function CoachTab(props) {
                 )}
                 {m.role === "assistant" && m.sources && m.sources.length > 0 && (
                   <div style={{ marginTop: 10, paddingTop: 10, borderTop: "1px solid #f0f2f5" }}>
-                    <div style={{ fontSize: 11, fontWeight: 700, color: "#9ca3af", letterSpacing: ".04em", textTransform: "uppercase", marginBottom: 6 }}>Sources</div>
+                    <div style={{ fontSize: 11, fontWeight: 700, color: "#9ca3af", marginBottom: 6 }}>Sources</div>
                     {m.sources.map((src, j) => {
                       let host = "";
                       try { host = new URL(src.url).hostname.replace(/^www\./, ""); } catch (e) {}
