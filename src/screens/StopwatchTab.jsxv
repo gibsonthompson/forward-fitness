@@ -1,0 +1,337 @@
+// Set timer: time each set, then rest for exactly as long as the set took, then the next set.
+// The session clock keeps counting the whole time. Timing is timestamp based, so it stays
+// exact with the screen locked or the app closed.
+import { useState, useEffect, useRef } from "react";
+import { cardStyle, labelStyle, BORDER, shadowPrimary } from "../ui/theme";
+import { appConfirm } from "../ui/confirm";
+import { loadSessions, saveSession, flushPending, deleteSession, renameSession, pendingSessions } from "../services/stopwatch";
+
+const KEY = "ff-hang-timer";
+// phase: idle (nothing started), hang, rest (counting down), ready (rest is over, waiting for the next hang)
+const EMPTY = { startedAt: null, phase: "idle", phaseStart: null, restTarget: 0, sets: [] };
+
+function readState() {
+  try { return Object.assign({}, EMPTY, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (e) { return Object.assign({}, EMPTY); }
+}
+
+// 20.4s style for short times, 1:05 style past a minute.
+export function secs(ms) {
+  const t = Math.max(0, ms);
+  if (t < 60000) return (Math.floor(t / 100) / 10).toFixed(1) + "s";
+  const m = Math.floor(t / 60000);
+  const s = Math.floor((t % 60000) / 1000);
+  return m + ":" + String(s).padStart(2, "0");
+}
+
+// Big clock: 00:20.4
+function clock(ms) {
+  const t = Math.max(0, Math.floor(ms));
+  const m = Math.floor(t / 60000);
+  const s = Math.floor((t % 60000) / 1000);
+  const d = Math.floor((t % 1000) / 100);
+  return String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0") + "." + d;
+}
+
+// Session clock: 4:32 or 1:04:32
+function long(ms) {
+  const t = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(t / 3600);
+  const m = Math.floor((t % 3600) / 60);
+  const s = t % 60;
+  const pad = (n) => String(n).padStart(2, "0");
+  return h ? h + ":" + pad(m) + ":" + pad(s) : m + ":" + pad(s);
+}
+
+function fmtDate(iso) {
+  const d = new Date(iso);
+  return d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }) + ", " + d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+}
+
+function setsOf(row) {
+  const l = row && row.laps;
+  if (l && Array.isArray(l.sets)) return l.sets;
+  return [];
+}
+
+// Keep the screen awake during a session, where the browser allows it.
+function useWakeLock(on) {
+  useEffect(() => {
+    if (!on || !navigator.wakeLock) return;
+    let lock = null;
+    let gone = false;
+    const get = () => navigator.wakeLock.request("screen").then((l) => { if (gone) l.release(); else lock = l; }).catch(() => {});
+    get();
+    const vis = () => { if (document.visibilityState === "visible") get(); };
+    document.addEventListener("visibilitychange", vis);
+    return () => { gone = true; document.removeEventListener("visibilitychange", vis); if (lock) lock.release().catch(() => {}); };
+  }, [on]);
+}
+
+const TONE = {
+  idle: { ring: "#e3e8ef", text: "#1a2332", tag: "#6b7280", tagBg: "#f3f5f8" },
+  hang: { ring: "#1a73e8", text: "#1a2332", tag: "#1a5fd0", tagBg: "#eef4ff" },
+  rest: { ring: "#f59e0b", text: "#1a2332", tag: "#b45309", tagBg: "#fffbeb" },
+  ready: { ring: "#16a34a", text: "#16a34a", tag: "#15803d", tagBg: "#f0fdf4" },
+};
+
+export default function StopwatchTab(props) {
+  const flash = props.flash || (() => {});
+  const [st, setSt] = useState(readState);
+  const [now, setNow] = useState(Date.now());
+  const [history, setHistory] = useState(null);
+  const [histErr, setHistErr] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const active = !!st.startedAt;
+  const raf = useRef(0);
+  useWakeLock(active);
+
+  useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* blocked */ } }, [st]);
+
+  useEffect(() => {
+    if (!active) { setNow(Date.now()); return; }
+    let last = 0;
+    const tick = (t) => {
+      if (t - last > 50) { last = t; setNow(Date.now()); }
+      raf.current = requestAnimationFrame(tick);
+    };
+    raf.current = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf.current);
+  }, [active]);
+
+  // When the rest countdown runs out, switch to Go and start counting any extra rest.
+  const restLeft = st.phase === "rest" ? st.restTarget - (now - st.phaseStart) : 0;
+  useEffect(() => {
+    if (st.phase === "rest" && restLeft <= 0) {
+      setSt((s) => (s.phase === "rest" ? Object.assign({}, s, { phase: "ready", phaseStart: s.phaseStart + s.restTarget }) : s));
+    }
+  }, [restLeft, st.phase]);
+
+  async function refresh() {
+    setHistErr(false);
+    try {
+      await flushPending();
+      const rows = await loadSessions();
+      const local = pendingSessions().map((p) => Object.assign({ id: p.localId, pending: true }, p));
+      setHistory(local.concat(rows));
+    } catch (e) {
+      setHistErr(true);
+      setHistory((h) => h || pendingSessions().map((p) => Object.assign({ id: p.localId, pending: true }, p)));
+    }
+  }
+  useEffect(() => { refresh(); }, []);
+
+  // One big button does it all: Start, then Stop, then Start the next set.
+  function primary() {
+    const t = Date.now();
+    setSt((s) => {
+      if (s.phase === "hang") {
+        const hang = t - s.phaseStart;
+        return Object.assign({}, s, { phase: "rest", phaseStart: t, restTarget: hang, sets: s.sets.concat([{ hang, rest: 0 }]) });
+      }
+      // Starting a set: log how long the rest before it actually was.
+      const sets = s.sets.slice();
+      if (sets.length && (s.phase === "rest" || s.phase === "ready")) {
+        const lastDrop = s.phase === "rest" ? s.phaseStart : s.phaseStart - s.restTarget;
+        sets[sets.length - 1] = Object.assign({}, sets[sets.length - 1], { rest: t - lastDrop });
+      }
+      return Object.assign({}, s, { startedAt: s.startedAt || t, phase: "hang", phaseStart: t, sets });
+    });
+  }
+
+  function clear() { setSt(Object.assign({}, EMPTY)); }
+
+  async function finish() {
+    if (saving) return;
+    const t = Date.now();
+    let sets = st.sets.slice();
+    // Finishing mid-set counts it as the last set.
+    if (st.phase === "hang") sets = sets.concat([{ hang: t - st.phaseStart, rest: 0 }]);
+    if (!sets.length) { clear(); return; }
+    setSaving(true);
+    const clean = sets.map((x) => ({ hang: Math.round(x.hang), rest: Math.round(x.rest || 0) }));
+    const res = await saveSession({ title: null, started_at: new Date(st.startedAt).toISOString(), total_ms: t - st.startedAt, laps: { type: "hangs", sets: clean } });
+    setSaving(false);
+    clear();
+    flash(res.queued ? "Saved on this phone. It will sync when you're back online." : "Session saved");
+    refresh();
+  }
+
+  async function reset() {
+    if (st.sets.length || st.phase === "hang") {
+      const yes = await appConfirm({ title: "Reset the session?", message: "Every set in this session will be cleared and not saved.", confirmLabel: "Reset", cancelLabel: "Keep It", danger: true });
+      if (!yes) return;
+    }
+    clear();
+  }
+
+  function removeSet(i) {
+    setSt((s) => Object.assign({}, s, { sets: s.sets.filter((_, j) => j !== i) }));
+  }
+
+  const tone = TONE[st.phase] || TONE.idle;
+  const setNo = st.sets.length + (st.phase === "hang" ? 0 : 1);
+  let big = 0, tag = "Set 1", progress = 0;
+  if (st.phase === "hang") {
+    big = now - st.phaseStart;
+    tag = "Set " + (st.sets.length + 1);
+    progress = ((big / 1000) % 60) / 60;
+  } else if (st.phase === "rest") {
+    big = restLeft;
+    tag = "Rest";
+    progress = st.restTarget ? restLeft / st.restTarget : 0;
+  } else if (st.phase === "ready") {
+    big = now - st.phaseStart;
+    tag = "Go, Set " + setNo;
+    progress = 1;
+  }
+  const totalHang = st.sets.reduce((a, x) => a + x.hang, 0) + (st.phase === "hang" ? now - st.phaseStart : 0);
+  const sessionMs = active ? now - st.startedAt : 0;
+
+  const R = 112, C = 2 * Math.PI * R;
+  const primaryLabel = st.phase === "hang" ? "Stop" : "Start";
+  const primaryBg = st.phase === "hang" ? "linear-gradient(180deg,#f59e0b,#d97706)" : "linear-gradient(180deg,#2b7cf0,#1a73e8)";
+  const canFinish = st.sets.length > 0 || st.phase === "hang";
+
+  return (
+    <div>
+      <div style={Object.assign({}, cardStyle, { padding: "16px 16px 18px" })}>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+          <Stat label="Session" value={long(sessionMs)} />
+          <Stat label="Active Time" value={secs(totalHang)} />
+        </div>
+
+        <div style={{ position: "relative", width: 260, height: 260, margin: "14px auto 6px" }}>
+          <svg width="260" height="260" viewBox="0 0 260 260" style={{ position: "absolute", inset: 0, transform: "rotate(-90deg)" }}>
+            <circle cx="130" cy="130" r={R} fill="none" stroke="#f1f3f6" strokeWidth="12" />
+            <circle cx="130" cy="130" r={R} fill="none" stroke={tone.ring} strokeWidth="12" strokeLinecap="round" strokeDasharray={C} strokeDashoffset={C * (1 - Math.max(0, Math.min(1, progress)))} style={{ transition: st.phase === "rest" ? "none" : "stroke 0.3s" }} />
+          </svg>
+          <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 8 }}>
+            <span style={{ padding: "4px 11px", borderRadius: 999, background: tone.tagBg, color: tone.tag, fontSize: 13, fontWeight: 800 }}>{tag}</span>
+            <span style={{ fontSize: 50, fontWeight: 800, letterSpacing: "-.03em", fontVariantNumeric: "tabular-nums", color: tone.text, lineHeight: 1 }}>{st.phase === "ready" ? "+" + clock(big).slice(1) : clock(big)}</span>
+          </div>
+        </div>
+
+        <button onClick={primary} style={{ width: "100%", marginTop: 14, border: "none", borderRadius: 18, minHeight: 72, fontSize: 22, fontWeight: 800, color: "#fff", background: primaryBg, boxShadow: st.phase === "hang" ? "0 8px 20px rgba(217,119,6,.28)" : shadowPrimary }}>{primaryLabel}</button>
+
+        {active && (
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginTop: 10 }}>
+            <button onClick={reset} style={{ border: "none", borderRadius: 14, minHeight: 50, fontSize: 15, fontWeight: 700, background: "#f3f5f8", color: "#1a2332" }}>Reset</button>
+            <button onClick={finish} disabled={!canFinish || saving} style={{ border: "none", borderRadius: 14, minHeight: 50, fontSize: 15, fontWeight: 800, background: canFinish ? "#eef4ff" : "#f7f9fc", color: canFinish ? "#1a5fd0" : "#c3cad5" }}>{saving ? "Saving..." : "Finish And Save"}</button>
+          </div>
+        )}
+      </div>
+
+      {st.sets.length > 0 && (
+        <div style={cardStyle}>
+          <div style={labelStyle}>Sets This Session</div>
+          {st.sets.slice().reverse().map((x, ri) => {
+            const i = st.sets.length - 1 - ri;
+            const isLast = i === st.sets.length - 1;
+            const restText = x.rest ? secs(x.rest) + " rest" : isLast && st.phase === "rest" ? "Resting" : isLast && st.phase === "ready" ? "Rest done" : "";
+            return (
+              <div key={i} style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 0", borderTop: ri ? "1px solid #f1f3f6" : "none" }}>
+                <span style={{ flexShrink: 0, minWidth: 30, height: 26, padding: "0 8px", borderRadius: 8, background: "#eef4ff", color: "#1a5fd0", fontSize: 12.5, fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center" }}>{i + 1}</span>
+                <span style={{ flex: 1, fontSize: 18, fontWeight: 800, color: "#1a2332", fontVariantNumeric: "tabular-nums" }}>{secs(x.hang)}</span>
+                {restText && <span style={{ padding: "4px 9px", borderRadius: 8, background: "#fffbeb", color: "#b45309", fontSize: 12.5, fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>{restText}</span>}
+                <button onClick={() => removeSet(i)} aria-label={"delete set " + (i + 1)} style={{ flexShrink: 0, width: 32, height: 32, borderRadius: 10, border: "none", background: "#fef2f2", color: "#dc2626", display: "flex", alignItems: "center", justifyContent: "center", padding: 0 }}>
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      <History history={history} error={histErr} onRetry={refresh} onChange={refresh} flash={flash} />
+    </div>
+  );
+}
+
+function Stat(props) {
+  return (
+    <div style={{ background: "#f7f9fc", border: "1px solid " + BORDER, borderRadius: 12, padding: "8px 12px" }}>
+      <div style={{ fontSize: 11.5, fontWeight: 700, color: "#8a94a6" }}>{props.label}</div>
+      <div style={{ fontSize: 19, fontWeight: 800, color: "#1a2332", fontVariantNumeric: "tabular-nums" }}>{props.value}</div>
+    </div>
+  );
+}
+
+function History(props) {
+  const { history, error } = props;
+  const [renaming, setRenaming] = useState(null);
+  const [name, setName] = useState("");
+
+  async function remove(s) {
+    const yes = await appConfirm({ title: "Delete this session?", message: "It will be removed from your history.", confirmLabel: "Delete", danger: true });
+    if (!yes) return;
+    try { await deleteSession(s.id); props.onChange(); } catch (e) { props.flash("Couldn't delete. Check your connection."); }
+  }
+  async function saveName(s) {
+    setRenaming(null);
+    if ((s.title || "") === name.trim()) return;
+    try { await renameSession(s.id, name.trim()); props.onChange(); } catch (e) { props.flash("Couldn't rename. Check your connection."); }
+  }
+
+  return (
+    <div style={{ marginTop: 8 }}>
+      <div style={Object.assign({}, labelStyle, { margin: "8px 4px 10px" })}>History</div>
+      {history === null && !error && <div style={Object.assign({}, cardStyle, { textAlign: "center", color: "#9ca3af", fontSize: 14 })}>Loading sessions...</div>}
+      {error && (
+        <div style={Object.assign({}, cardStyle, { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 })}>
+          <span style={{ fontSize: 14, color: "#6b7280" }}>Couldn't load your history.</span>
+          <button onClick={props.onRetry} style={{ background: "#eef4ff", color: "#1a73e8", border: "none", borderRadius: 10, padding: "10px 14px", fontSize: 14, fontWeight: 700 }}>Try Again</button>
+        </div>
+      )}
+      {history && history.length === 0 && !error && (
+        <div style={Object.assign({}, cardStyle, { textAlign: "center", padding: "24px 16px" })}>
+          <div style={{ fontSize: 15, fontWeight: 700, color: "#1a2332" }}>No Sessions Yet</div>
+          <div style={{ fontSize: 13.5, color: "#6b7280", marginTop: 4, textWrap: "pretty" }}>Tap Finish And Save after your last set and every set lands here.</div>
+        </div>
+      )}
+      {(history || []).map((s) => {
+        const sets = setsOf(s);
+        const total = sets.reduce((a, x) => a + (x.hang || 0), 0);
+        const best = sets.reduce((a, x) => Math.max(a, x.hang || 0), 0);
+        return (
+          <div key={s.id} style={cardStyle}>
+            <div style={{ display: "flex", alignItems: "flex-start", gap: 10 }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                {renaming === s.id ? (
+                  <input autoFocus value={name} onChange={(e) => setName(e.target.value)} onBlur={() => saveName(s)} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} enterKeyHint="done" placeholder="Session name" style={{ width: "100%", boxSizing: "border-box", background: "#f7f9fc", border: "1px solid #e3e8ef", borderRadius: 8, padding: "6px 10px", fontSize: 16, outline: "none" }} />
+                ) : (
+                  <button onClick={() => { if (s.pending) return; setRenaming(s.id); setName(s.title || ""); }} style={{ background: "none", border: "none", padding: 0, textAlign: "left", fontSize: 15.5, fontWeight: 700, color: "#1a2332" }}>{s.title || fmtDate(s.started_at)}</button>
+                )}
+                <div style={{ fontSize: 12.5, color: "#8a94a6", marginTop: 2 }}>{s.title ? fmtDate(s.started_at) + ". " : ""}{long(s.total_ms)} session{s.pending ? ". Waiting to sync." : ""}</div>
+              </div>
+              <button onClick={() => remove(s)} style={{ flexShrink: 0, background: "#fef2f2", border: "none", borderRadius: 8, color: "#dc2626", fontSize: 12.5, fontWeight: 700, padding: "5px 10px" }}>Delete</button>
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8, marginTop: 10 }}>
+              <Mini label="Sets" value={sets.length} color="#1a5fd0" bg="#eef4ff" />
+              <Mini label="Active" value={secs(total)} color="#b45309" bg="#fffbeb" />
+              <Mini label="Best" value={secs(best)} color="#15803d" bg="#f0fdf4" />
+            </div>
+            {sets.length > 0 && (
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 10 }}>
+                {sets.map((x, i) => (
+                  <span key={i} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "5px 9px", borderRadius: 9, fontSize: 12.5, fontVariantNumeric: "tabular-nums", background: x.hang === best ? "#f0fdf4" : "#f5f7fa", border: "1px solid " + (x.hang === best ? "#bbf7d0" : BORDER), color: "#1a2332" }}>
+                    <b style={{ color: "#1a5fd0" }}>{i + 1}</b>
+                    <span>{secs(x.hang)}</span>
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function Mini(props) {
+  return (
+    <div style={{ background: props.bg, borderRadius: 10, padding: "7px 10px" }}>
+      <div style={{ fontSize: 11, fontWeight: 700, color: props.color, opacity: 0.8 }}>{props.label}</div>
+      <div style={{ fontSize: 16, fontWeight: 800, color: props.color, fontVariantNumeric: "tabular-nums" }}>{props.value}</div>
+    </div>
+  );
+}
