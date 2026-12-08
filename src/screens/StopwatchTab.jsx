@@ -121,9 +121,22 @@ export default function StopwatchTab(props) {
     flash(res.queued ? "Saved on this phone. It will sync when you're back online." : "Session saved");
     refresh();
   }
-  async function discard() {
-    const yes = await appConfirm({ title: "Discard this session?", message: "The time and every lap will be cleared and not saved.", confirmLabel: "Discard", cancelLabel: "Keep It", danger: true });
-    if (yes) clear();
+  // Reset clears the clock and laps without saving. Asks first only when there are laps to lose.
+  async function reset() {
+    if (st.laps.length) {
+      const yes = await appConfirm({ title: "Reset the timer?", message: "The time and all " + st.laps.length + (st.laps.length === 1 ? " lap" : " laps") + " will be cleared and not saved.", confirmLabel: "Reset", cancelLabel: "Keep It", danger: true });
+      if (!yes) return;
+    }
+    clear();
+  }
+  // Removing a lap folds its time into the next lap, so the total stays exact.
+  function removeLap(i) {
+    setEditing(null);
+    setSt((s) => {
+      const kept = s.laps.filter((_, j) => j !== i);
+      let prev = 0;
+      return Object.assign({}, s, { laps: kept.map((l) => { const out = Object.assign({}, l, { lap: l.total - prev }); prev = l.total; return out; }) });
+    });
   }
   function setLabel(i, label) {
     setSt((s) => Object.assign({}, s, { laps: s.laps.map((l, j) => (j === i ? Object.assign({}, l, { label }) : l)) }));
@@ -156,7 +169,7 @@ export default function StopwatchTab(props) {
           {running ? (
             <button onClick={mark} style={Object.assign({}, bigBtn, { background: "#eef1f5", color: "#1a2332" })}>Lap</button>
           ) : hasTime ? (
-            <button onClick={finish} disabled={saving} style={Object.assign({}, bigBtn, { background: "#eef4ff", color: "#1a5fd0", fontSize: 15 })}>{saving ? "Saving" : "Save"}</button>
+            <button onClick={reset} style={Object.assign({}, bigBtn, { background: "#eef1f5", color: "#1a2332" })}>Reset</button>
           ) : (
             <button disabled style={Object.assign({}, bigBtn, { background: "#f3f5f8", color: "#c3cad5" })}>Lap</button>
           )}
@@ -167,9 +180,7 @@ export default function StopwatchTab(props) {
           )}
         </div>
         {!running && hasTime && (
-          <div style={{ textAlign: "center", marginTop: 12 }}>
-            <button onClick={discard} style={{ background: "none", border: "none", color: "#9ca3af", fontSize: 13.5, fontWeight: 600, padding: "8px 12px" }}>Discard Without Saving</button>
-          </div>
+          <button onClick={finish} disabled={saving} style={{ width: "100%", marginTop: 18, background: "#eef4ff", color: "#1a5fd0", border: "none", borderRadius: 14, padding: "14px", minHeight: 50, fontSize: 15.5, fontWeight: 800 }}>{saving ? "Saving..." : "Save Session"}</button>
         )}
       </div>
 
@@ -195,6 +206,9 @@ export default function StopwatchTab(props) {
                   <span style={{ display: "block", fontSize: 17, fontWeight: 800, color: tone }}>{fmt(l.lap)}</span>
                   <span style={{ display: "block", fontSize: 12, color: "#8a94a6" }}>Total {fmt(l.total)}</span>
                 </span>
+                <button onClick={() => removeLap(i)} aria-label={"delete lap " + (i + 1)} style={{ flexShrink: 0, width: 32, height: 32, borderRadius: 10, border: "none", background: "#fef2f2", color: "#dc2626", display: "flex", alignItems: "center", justifyContent: "center", padding: 0 }}>
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
+                </button>
               </div>
             );
           })}
@@ -255,7 +269,7 @@ function History(props) {
               </div>
               <div style={{ textAlign: "right", flexShrink: 0 }}>
                 <div style={{ fontSize: 18, fontWeight: 800, fontVariantNumeric: "tabular-nums", color: "#1a2332" }}>{fmt(s.total_ms)}</div>
-                <button onClick={() => remove(s)} style={{ background: "none", border: "none", color: "#c3cad5", fontSize: 12.5, fontWeight: 600, padding: "4px 0" }}>Delete</button>
+                <button onClick={() => remove(s)} style={{ marginTop: 6, background: "#fef2f2", border: "none", borderRadius: 8, color: "#dc2626", fontSize: 12.5, fontWeight: 700, padding: "5px 10px" }}>Delete</button>
               </div>
             </div>
             {marks.length > 0 && (
