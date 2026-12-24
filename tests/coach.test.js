@@ -41,7 +41,8 @@ describe('coach endpoint plan proposals', () => {
     vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'anon')
     const sent = []
     vi.stubGlobal('fetch', vi.fn(async (url, init) => {
-      if (String(url).includes('/auth/v1/user')) return new Response('{}', { status: 200 })
+      if (String(url).includes('/rpc/iron_ai_begin')) return Response.json({ ok: true, id: 'row', finish_key: 'k' })
+      if (String(url).includes('/rpc/iron_ai_finish')) return Response.json(true)
       sent.push(JSON.parse(init.body))
       return sse(upstreamEvents)
     }))
@@ -51,7 +52,7 @@ describe('coach endpoint plan proposals', () => {
     expect(events[0]).toEqual({ t: 'text', v: 'Moving your threshold run to Friday keeps an easy day before your long run.' })
     expect(events.find((e) => e.t === 'proposal').v).toEqual({ summary: 'Threshold moved to Friday.', moves: [{ session_id: 'abcd1234', new_date: '2026-12-04' }] })
     expect(sent[0].tools.map((t) => t.name)).toContain('propose_plan_change')
-    expect(sent[0].system).toMatch(/Changing their running plan/)
+    expect(sent[0].system[0].text).toMatch(/Changing their running plan/)
 
     sent.length = 0
     await handler({ method: 'POST', headers: { authorization: 'Bearer t' }, body: { messages: [{ role: 'user', content: 'Hi' }], context: 'x' } }, fakeRes())

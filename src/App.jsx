@@ -2658,6 +2658,7 @@ function CoachTab(props) {
   const [input, setInput] = useState("");
   const [streaming, setStreaming] = useState(false);
   const [error, setError] = useState(null);
+  const [atLimit, setAtLimit] = useState(false); // out of messages for now, so Retry can't help
   const scrollRef = useRef(null);
   const abortRef = useRef(null);
   const taRef = useRef(null);
@@ -2682,6 +2683,7 @@ function CoachTab(props) {
 
   async function run(history) {
     setError(null);
+    setAtLimit(false);
     setStreaming(true);
     setMessages(history.concat([{ role: "assistant", content: "" }]));
     const ctrl = new AbortController();
@@ -2703,7 +2705,7 @@ function CoachTab(props) {
       });
       if (!resp.ok) {
         let msg = "The coach is unavailable right now. Try again in a moment.";
-        try { const j = await resp.json(); if (j && j.error) msg = j.error; } catch (e) {}
+        try { const j = await resp.json(); if (j && j.error) msg = j.error; if (j && j.code === "limit") setAtLimit(true); } catch (e) {}
         if (resp.status === 401) msg = "Your session expired. Sign out and back in to use the coach.";
         throw new Error(msg);
       }
@@ -2865,7 +2867,7 @@ function CoachTab(props) {
         {error && (
           <div style={{ display: "flex", alignItems: "center", gap: 10, background: "#fef2f2", border: "1px solid #fecaca", borderRadius: 14, padding: "11px 14px" }}>
             <span style={{ flex: 1, fontSize: 13.5, color: "#b91c1c", fontWeight: 600 }}>{error}</span>
-            <button onClick={retry} style={{ flexShrink: 0, background: "#fff", border: "1px solid #fecaca", borderRadius: 10, padding: "7px 12px", fontSize: 13, fontWeight: 700, color: "#b91c1c", minHeight: 36 }}>Retry</button>
+            {!atLimit && <button onClick={retry} style={{ flexShrink: 0, background: "#fff", border: "1px solid #fecaca", borderRadius: 10, padding: "7px 12px", fontSize: 13, fontWeight: 700, color: "#b91c1c", minHeight: 36 }}>Retry</button>}
           </div>
         )}
       </div>

@@ -251,8 +251,9 @@ function clock(totalS) {
 /**
  * Ask the AI coach to personalize a freshly built plan (api/run-plan.js). Runs in the background
  * after setup. Only applies while the plan is untouched (version 1), so it never overwrites
- * adjustments made after logged runs. Returns the coach's note, or null when the code-built plan
- * stays (not configured, timed out, or no valid proposal).
+ * adjustments made after logged runs. Returns { note } when it did, { limit } with a message when the
+ * runner is out of AI use for now, or null when the code-built plan stays (not configured, timed
+ * out, or no valid proposal).
  */
 export async function personalizePlan() {
   const state = await loadRunning()
@@ -278,6 +279,7 @@ export async function personalizePlan() {
   } catch (e) {
     return null
   }
+  if (out && out.reason === 'limit') return { limit: out.message }
   if (!out || out.source !== 'ai' || !Array.isArray(out.weeks)) return null
 
   // Re-check: the user may have logged a run while the coach was working.
@@ -293,7 +295,7 @@ export async function personalizePlan() {
   check(await supabase.from('iron_run_plans').update({ phases: Object.assign(phasesJson(aiPlan, cal), { source: 'ai' }), version: 2 }).eq('id', plan.id))
   const note = out.note || 'Your coach personalized your plan.'
   await logChange(plan.id, 'personalized', note)
-  return note
+  return { note }
 }
 
 /** Exercises for the running plan's strength days: heavy lower body plus some plyometrics. */

@@ -9,28 +9,51 @@
 //
 // Body: { goal: { distance_m, target_time_s, goal_date, setup }, vdot, startWeeklyM, today }
 // Returns: { source: "ai", note, weeks, paces } or { source: "baseline", reason }
-// Signed-in users only. Needs ANTHROPIC_API_KEY, VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY.
+// or, at a limit, { source: "baseline", reason: "limit", message, resets_at }.
+// Forward Fitness accounts only, within the limits in server/aiLimits.js. Needs ANTHROPIC_API_KEY, VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY.
 import Anthropic from "@anthropic-ai/sdk";
 import {
   buildPlan, builderOptions, validatePlan, toCompact, expandCompact, checkPlanShape,
-  trainingPaces, predictRace, formatPace, formatClock, raceTimeFromVdot, LIMITS, SESSION_TYPES,
+  trainingPaces, predictRace, formatPace, formatClock, raceTimeFromVdot, LIMITS, SESSION_TYPES, daysBetween,
 } from "../src/lib/running/index.js";
+import { beginAi, bearer } from "../server/aiUsage.js";
 
 const MODEL = "claude-sonnet-5-5";
 const DEADLINE_MS = 50_000; // stay inside the function's 60 second limit
 const MAX_SUBMITS = 3;
+const MAX_TURNS = 6; // model calls per plan, including the ones that only look up paces
+const MAX_GOAL_DAYS = 7 * 52 + 1; // the setup screen allows a year
 
-async function verifyUser(req) {
-  const token = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "").trim();
-  const url = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
-  const anon = process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY;
-  if (!token || !url || !anon) return false;
-  try {
-    const r = await fetch(url + "/auth/v1/user", { headers: { Authorization: "Bearer " + token, apikey: anon } });
-    return r.ok;
-  } catch (e) {
-    return false;
-  }
+/**
+ * Keep only the fields the plan needs, inside the same limits the app's setup screen allows.
+ * Returns null when something doesn't fit, so a hand-made request can't build a huge prompt.
+ */
+export function cleanInput(body, now = Date.now()) {
+  const b = body || {};
+  const g = b.goal || {};
+  const s = g.setup || {};
+  const isDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d)) && !Number.isNaN(Date.parse(d));
+  const between = (v, lo, hi) => typeof v !== "object" && Number(v) >= lo && Number(v) <= hi;
+  if (!isDate(b.today) || !isDate(g.goal_date)) return null;
+  if (Math.abs(Date.parse(b.today) - now) > 3 * 86400e3) return null;
+  const ahead = daysBetween(b.today, g.goal_date);
+  if (ahead < 0 || ahead > MAX_GOAL_DAYS) return null;
+  if (!between(g.distance_m, 1000, 50_000) || !between(g.target_time_s, 120, 12 * 3600)) return null;
+  if (!between(b.vdot, 10, 90) || !between(s.days, 1, 7)) return null;
+  const optional = (v, lo, hi) => (v != null && between(v, lo, hi) ? Number(v) : null);
+  return {
+    goal: {
+      distance_m: Number(g.distance_m), target_time_s: Number(g.target_time_s), goal_date: g.goal_date,
+      setup: {
+        days: Math.round(Number(s.days)), longWeekday: Math.round(optional(s.longWeekday, 0, 6) ?? 6),
+        level: ["beginner", "intermediate", "experienced"].includes(s.level) ? s.level : "intermediate",
+        injury: s.injury === "recent" ? "recent" : "none",
+        longestM: optional(s.longestM, 1, 200_000), age: optional(s.age, 5, 110), strength: s.strength !== false,
+        assessment: s.assessment && s.assessment.kind === "new" ? { kind: "new" } : null,
+      },
+    },
+    vdot: Number(b.vdot), startWeeklyM: optional(b.startWeeklyM, 0, 400_000) ?? 0, today: b.today,
+  };
 }
 
 const SESSION_SCHEMA = {
@@ -133,29 +156,44 @@ function athleteBrief(goal, vdot, startWeeklyM, opts) {
 export default async function handler(req, res) {
   if (req.method !== "POST") { res.status(405).json({ error: "Method not allowed" }); return; }
   if (!process.env.ANTHROPIC_API_KEY) { res.status(200).json({ source: "baseline", reason: "not-configured" }); return; }
-  if (!(await verifyUser(req))) { res.status(401).json({ error: "Please sign in again." }); return; }
+  if (!bearer(req)) { res.status(401).json({ error: "Please sign in again." }); return; }
 
-  const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
-  const vdot = Number(body.vdot);
-  if (!body.goal || !body.goal.goal_date || !(Number(body.goal.distance_m) > 0) || !(vdot > 10 && vdot < 90) || !/^\d{4}-\d{2}-\d{2}$/.test(String(body.today))) {
-    res.status(400).json({ error: "Invalid request." });
+  let input = null;
+  try { input = cleanInput(typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body); } catch (e) { /* not JSON */ }
+  if (!input) { res.status(400).json({ error: "Invalid request." }); return; }
+
+  const ai = await beginAi(req, "run_plan");
+  if (!ai.ok) {
+    if (ai.status === 429) res.status(200).json({ source: "baseline", reason: "limit", message: ai.body.error, resets_at: ai.body.resets_at });
+    else res.status(ai.status).json(ai.body);
     return;
   }
+  const entries = [];
+  let out = { source: "baseline", reason: "error" };
+  let unknown = false;
   try {
-    const out = await personalizePlan({ goal: body.goal, vdot, startWeeklyM: Math.max(0, Number(body.startWeeklyM) || 0), today: body.today }, new Anthropic());
-    res.status(200).json(out);
+    out = await personalizePlan(input, new Anthropic(), DEADLINE_MS, (e) => entries.push(...e));
   } catch (e) {
-    if (e instanceof Anthropic.APIError) console.error("run-plan API error", e.status, e.message);
-    else console.error("run-plan", e && e.message);
-    res.status(200).json({ source: "baseline", reason: "error" });
+    // An error response costs nothing. A call that timed out was still running, so assume it did.
+    unknown = !(e instanceof Anthropic.APIError && e.status);
+    console.error("run-plan", (e && e.status) || "", e && e.message);
   }
+  await ai.finish({ entries, failed: !entries.length, unknown });
+  res.status(200).json(out);
+}
+
+/** What one reply cost, per model. When a backup model stepped in, each attempt is billed separately. */
+export function usageEntries(msg) {
+  const its = (msg.usage && msg.usage.iterations) || [];
+  if (its.some((i) => i.type === "fallback_message")) return its.map((i) => ({ model: i.model || MODEL, usage: i }));
+  return [{ model: msg.model || MODEL, usage: msg.usage }];
 }
 
 /**
  * The agentic loop, separated from the HTTP handler so it can be tested with a scripted client.
  * Returns { source: "ai", note, weeks, paces } or { source: "baseline", reason }.
  */
-export async function personalizePlan({ goal, vdot, startWeeklyM, today }, client, deadlineMs = DEADLINE_MS) {
+export async function personalizePlan({ goal, vdot, startWeeklyM, today }, client, deadlineMs = DEADLINE_MS, onUsage = () => {}) {
   const started = Date.now();
   const { opts } = builderOptions(goal, { vdot, startWeeklyM, today });
   const baseline = buildPlan(opts);
@@ -167,7 +205,7 @@ export async function personalizePlan({ goal, vdot, startWeeklyM, today }, clien
   }];
 
   let submits = 0;
-  while (Date.now() - started < deadlineMs) {
+  for (let turn = 0; turn < MAX_TURNS && Date.now() - started < deadlineMs; turn++) {
     const stream = client.beta.messages.stream({
       model: MODEL,
       max_tokens: 32000,
@@ -179,6 +217,7 @@ export async function personalizePlan({ goal, vdot, startWeeklyM, today }, clien
       messages,
     }, { timeout: Math.max(5_000, deadlineMs - (Date.now() - started)) });
     const msg = await stream.finalMessage();
+    onUsage(usageEntries(msg));
     if (msg.stop_reason === "refusal" || msg.stop_reason === "max_tokens") break;
     const uses = msg.content.filter((b) => b.type === "tool_use");
     if (!uses.length) break; // ended without submitting

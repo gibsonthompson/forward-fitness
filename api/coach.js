@@ -4,7 +4,10 @@
 //   {"t":"search","v":"query"}      the coach is searching the web
 //   {"t":"sources","v":[{title,url}]} sources it cited (sent at the end)
 //   {"t":"error","v":"..."}         something failed mid-reply
-// Signed-in users only. Needs ANTHROPIC_API_KEY, VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY.
+// Forward Fitness accounts only, within the limits in server/aiLimits.js. A reached limit returns 429
+// with { error, code: "limit", resets_at }.
+// Needs ANTHROPIC_API_KEY, VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY.
+import { beginAi, bearer } from "../server/aiUsage.js";
 
 const MODELS = ["claude-sonnet-5-5", "claude-haiku-5-5"];
 const WEB_SEARCH = { type: "web_search_20250305", name: "web_search", max_uses: 3 };
@@ -57,19 +60,6 @@ You have a web_search tool. Use it when the question needs something current or 
 - Never encourage extreme restriction, purging, or unsafe weight cuts.
 - Stay on training, recovery, and nutrition. Briefly decline anything off topic and steer back.`;
 
-async function verifyUser(req) {
-  const token = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "").trim();
-  const url = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
-  const anon = process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY;
-  if (!token || !url || !anon) return false;
-  try {
-    const r = await fetch(url + "/auth/v1/user", { headers: { Authorization: "Bearer " + token, apikey: anon } });
-    return r.ok;
-  } catch (e) {
-    return false;
-  }
-}
-
 // Lets the coach propose moving running sessions. The app checks every proposal with the
 // running engine and only applies it when the runner taps Apply.
 const PROPOSE_TOOL = {
@@ -118,7 +108,7 @@ export default async function handler(req, res) {
 
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) { res.status(500).json({ error: "The coach is not configured yet." }); return; }
-  if (!(await verifyUser(req))) { res.status(401).json({ error: "Please sign in again to use the coach." }); return; }
+  if (!bearer(req)) { res.status(401).json({ error: "Please sign in again to use the coach." }); return; }
 
   let body = {};
   try { body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : (req.body || {}); } catch (e) { body = {}; }
@@ -132,24 +122,39 @@ export default async function handler(req, res) {
   const context = typeof body.context === "string" ? body.context.slice(0, 18000) : "";
   const today = typeof body.today === "string" ? body.today.slice(0, 40) : "";
   const withPlan = body.runningPlan === true;
-  const system = SYSTEM + (withPlan ? PROPOSE_RULES : "") + (today ? "\n\nToday is " + today + "." : "") + (context ? "\n\nTRAINING DATA:\n" + context : "\n\nTRAINING DATA: none logged yet.");
+  // Two cached parts: the playbook, then this person's data. Follow-up questions within a few
+  // minutes reuse both at a fraction of the price.
+  const cache_control = { type: "ephemeral" };
+  const system = [
+    { type: "text", text: SYSTEM + (withPlan ? PROPOSE_RULES : ""), cache_control },
+    { type: "text", text: (today ? "Today is " + today + ".\n\n" : "") + (context ? "TRAINING DATA:\n" + context : "TRAINING DATA: none logged yet."), cache_control },
+  ];
 
-  // Try each model with web search, then fall back to no search if the account
-  // can't use the tool, so the coach always answers.
+  const ai = await beginAi(req, "coach");
+  if (!ai.ok) { res.status(ai.status).json(ai.body); return; }
+
+  // If the main model is busy, try the backup. If the request itself is refused, try once without
+  // web search in case the account can't use it. Anything else would fail the same way again.
   let upstream = null;
-  let lastErr = "";
-  outer: for (const withSearch of [true, false]) {
-    for (const model of MODELS) {
-      try {
-        const r = await callAnthropic(key, model, system, messages, withSearch, withPlan);
-        if (r.ok) { upstream = r; break outer; }
-        lastErr = (await r.text()).slice(0, 300);
-      } catch (e) {
-        lastErr = String((e && e.message) || e).slice(0, 300);
-      }
+  let served = "";
+  const tries = MODELS.map((model) => [model, true]);
+  while (tries.length && !upstream) {
+    const [model, withSearch] = tries.shift();
+    try {
+      const r = await callAnthropic(key, model, system, messages, withSearch, withPlan);
+      if (r.ok) { upstream = r; served = model; break; }
+      console.error("coach", model, r.status, (await r.text()).slice(0, 300));
+      if (r.status === 400 && withSearch) tries.splice(0, tries.length, [model, false]);
+      else if (r.status < 500 && r.status !== 429 && r.status !== 404) break;
+    } catch (e) {
+      console.error("coach", model, e && e.message);
     }
   }
-  if (!upstream) { res.status(502).json({ error: "The coach is unavailable right now.", detail: lastErr }); return; }
+  if (!upstream) {
+    await ai.finish({ failed: true });
+    res.status(502).json({ error: "The coach is unavailable right now." });
+    return;
+  }
 
   res.writeHead(200, { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no" });
   const send = (t, v) => res.write(JSON.stringify({ t, v }) + "\n");
@@ -163,6 +168,9 @@ export default async function handler(req, res) {
   };
   const toolInput = {}; // index -> partial JSON of a server_tool_use block
   const proposalInput = {}; // index -> partial JSON of a propose_plan_change call
+  let usage = null; // running totals; the last message_delta has the final ones
+  let complete = false;
+  let answered = false;
 
   const reader = upstream.body.getReader();
   const decoder = new TextDecoder();
@@ -182,13 +190,19 @@ export default async function handler(req, res) {
         let evt;
         try { evt = JSON.parse(json); } catch (e) { continue; }
 
+        if (evt.type === "message_start" && evt.message) usage = { ...evt.message.usage };
+        else if (evt.type === "message_delta" && evt.usage) {
+          usage = { ...usage, ...Object.fromEntries(Object.entries(evt.usage).filter(([, v]) => v != null)) };
+          complete = true;
+        }
+
         if (evt.type === "content_block_start" && evt.content_block) {
           const b = evt.content_block;
           if (b.type === "server_tool_use") toolInput[evt.index] = "";
           else if (b.type === "tool_use" && b.name === "propose_plan_change") proposalInput[evt.index] = "";
         } else if (evt.type === "content_block_delta" && evt.delta) {
           const d = evt.delta;
-          if (d.type === "text_delta") send("text", d.text);
+          if (d.type === "text_delta") { answered = true; send("text", d.text); }
           else if (d.type === "input_json_delta" && toolInput[evt.index] !== undefined) toolInput[evt.index] += d.partial_json || "";
           else if (d.type === "input_json_delta" && proposalInput[evt.index] !== undefined) proposalInput[evt.index] += d.partial_json || "";
           else if (d.type === "citations_delta" && d.citation) addSource(d.citation.url, d.citation.title);
@@ -196,7 +210,7 @@ export default async function handler(req, res) {
           // The app validates the proposal with the running engine before offering Apply.
           try {
             const p = JSON.parse(proposalInput[evt.index] || "{}");
-            if (p && Array.isArray(p.moves)) send("proposal", { summary: String(p.summary || "").slice(0, 300), moves: p.moves.slice(0, 7).map((m) => ({ session_id: String(m.session_id || "").slice(0, 40), new_date: String(m.new_date || "").slice(0, 10) })) });
+            if (p && Array.isArray(p.moves)) { answered = true; send("proposal", { summary: String(p.summary || "").slice(0, 300), moves: p.moves.slice(0, 7).map((m) => ({ session_id: String(m.session_id || "").slice(0, 40), new_date: String(m.new_date || "").slice(0, 10) })) }); }
           } catch (e) { /* incomplete proposal: ignore */ }
           delete proposalInput[evt.index];
         } else if (evt.type === "content_block_stop" && toolInput[evt.index] !== undefined) {
@@ -211,5 +225,7 @@ export default async function handler(req, res) {
     send("error", "The reply was cut off. Try again.");
   }
   if (sources.length) send("sources", sources);
+  // Before ending the response, because the function can be frozen right after it.
+  await ai.finish({ entries: usage ? [{ model: served, usage }] : [], failed: !answered, unknown: !complete });
   res.end();
 }

@@ -132,13 +132,16 @@ export default function RunTab(props) {
   const [showPlan, setShowPlan] = useState(false);
   const [busy, setBusy] = useState(false);
   const [personalizing, setPersonalizing] = useState(false);
+  const [limitNote, setLimitNote] = useState(""); // why the AI didn't adjust this plan
 
   // After setup, the AI coach personalizes the code-built plan in the background.
   async function personalize() {
     setPersonalizing(true);
+    setLimitNote("");
     try {
-      const note = await personalizePlan();
-      if (note) { await refresh(); props.flash("Your coach personalized your plan"); }
+      const out = await personalizePlan();
+      if (out && out.limit) setLimitNote(out.limit);
+      if (out && out.note) { await refresh(); props.flash("Your coach personalized your plan"); }
     } catch (e) { console.warn("personalize", e); }
     setPersonalizing(false);
   }
@@ -204,6 +207,13 @@ export default function RunTab(props) {
         <div style={Object.assign({}, cardStyle, { display: "flex", alignItems: "center", gap: 12, padding: "12px 16px" })}>
           <div style={{ width: 16, height: 16, border: "2px solid #eaeef3", borderTopColor: ACCENT, borderRadius: "50%", animation: "spin .7s linear infinite", flexShrink: 0 }} />
           <span style={{ fontSize: 14, color: MUTED }}>Your coach is personalizing your plan. You can start using it now.</span>
+        </div>
+      )}
+      {limitNote && (
+        <div style={Object.assign({}, cardStyle, { padding: "14px 16px" })}>
+          <div style={h2}>Your Plan Is Ready</div>
+          <p style={Object.assign({}, body, { margin: "6px 0 12px" })}>It follows all the same training and safety rules. The AI coach didn't add its own adjustments this time. {limitNote}</p>
+          <button onClick={() => setLimitNote("")} style={ghostBtn}>Got It</button>
         </div>
       )}
       <GoalHero goal={goal} vdot={vdot} today={today} planStart={planStart} measured={estimates.some((e) => e.source !== "setup" && e.created_at >= goal.created_at) || !(goal.setup && goal.setup.assessment && goal.setup.assessment.kind === "new")} />
