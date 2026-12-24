@@ -48,12 +48,12 @@ Sharing and friends support those two. The destination is a premium iPhone app w
 
 | Area | Status |
 |---|---|
-| Lifting log, splits, schedule, plate calculator | Live. Sets never done are saved and counted (audit finding 2) |
-| Rest timer | Live, **broken after any edit** (audit finding 1) |
-| Progression engine (weight and rep goals) | Live, **no tests** |
+| Lifting log, splits, schedule, plate calculator | Live. Only sets that were done are saved and counted |
+| Rest timer | Live. Runs from the clock, survives lock and reload. No alert on a locked iPhone until the native build |
+| Progression engine (weight and rep goals) | Live, tested |
 | Timer tab with laps and history | Live |
 | Progress, records, streaks, achievements | Live, breaks past 200 workouts (section 5) |
-| Running coach engine and plans | Live, 177 tests passing (these also cover the AI endpoints) |
+| Running coach engine and plans | Live, tested |
 | AI personalization of running plans | Built, **unproven in production** |
 | AI coach chat | Live on the web, **will fail in the native app** |
 | Friends, feed, Props | Live, basic. **Friend rule has a security hole** (audit finding 3). No posts or friendships exist yet |
@@ -136,11 +136,11 @@ Gibson was specific about this, so don't redesign it:
 All ten numbered items and all the smaller gaps were confirmed on December 24. `docs/AUDIT.md` ranks them with the new findings, and its order wins.
 
 ### Fix first
-1. **The rest timer can stall when the phone locks.** It counts down with `setInterval` in `Main`. Store an end time and calculate from the clock, the way the Timer tab does. **Worse:** after any weight or rep edit, checking off a set doesn't start the timer at all.
+1. **Rest timer: fixed December 24.** It stores when rest ends (`src/lib/rest.js`). The alert on a locked phone comes with the native build.
 2. **AI usage limits: built December 24.** 25 Coach messages and 5 personalized plans a day, and $2 of AI cost a month per person. Forward Fitness accounts only.
 3. **No password recovery.** Usernames map to synthetic emails, so a forgotten password means a lost account. Add an optional real recovery email, without breaking existing logins.
 4. **Only the last 200 workouts load.** After that, records, level, streaks and "last time" can be wrong. Load all history in pages, or calculate stats in the database.
-5. **`progression.js` and `lifting.js` have no tests.** This is the core promise of the app.
+5. **Lifting tests: added December 24.** Streaks, records and the share summary are still inside `App.jsx` with no tests.
 
 ### Blocks the native app
 6. **The AI coach will fail in the native app.** The app loads from `capacitor://localhost`, so calls to the live domain are cross-origin. `api/coach.js` and `api/run-plan.js` send no CORS headers and answer OPTIONS with 405. Allow only the app's own origins.
@@ -359,7 +359,7 @@ Route suggestions can be tested on the web before GPS recording is finished.
 
 ## 13. Start Here
 
-**Done December 24, 2026.** The result is `docs/AUDIT.md`. Next: Gibson picks what to fix, then start round 1 of the audit's fix order. The original steps are kept below for reference.
+**Done December 24, 2026.** The result is `docs/AUDIT.md`. Round 1 of its fix order is done. Next is round 2. The original steps are kept below for reference.
 
 1. Pull `origin/main` and read this file, the specs in `docs/`, and the code.
 2. Confirm or disprove every item in section 5 against the code.

@@ -12,22 +12,22 @@ Read this after `CLAUDE.md`, `docs/MASTER-CONTEXT.md` and `docs/AUDIT.md`. The m
 
 | Area | State |
 |---|---|
-| Audit | **Done.** Next is round 1: rest timer, sets never done, lifting tests |
+| Audit | **Done.** Round 1 is fixed (findings 1, 2 and most of 13). Next is round 2 |
 | AI usage limits | **Built** (finding 4). Never run against the real AI |
 | Forward Fitness Pro | **Planned.** Don't build payments yet |
 | Running coach engine, tables, Run tab | **Done** |
 | AI plan personalization and coach run moves | Built, **never confirmed live** |
-| Lifting progression engine | **Live, no tests** |
+| Lifting progression engine | **Live, tested** |
 | Timer tab | **Live.** Don't redesign |
-| Rest timer | **Broken after any weight or rep edit** (finding 1) |
-| Saved sets | **Sets never done are counted** (finding 2) |
+| Rest timer | **Fixed.** Not yet tried on a real iPhone |
+| Saved sets | **Fixed.** Old rows with 0 reps stay in the database and are ignored by every stat |
 | Friends | Live. **Security hole in the accept rule** (finding 3). No posts or friendships exist yet |
 | Signup without email confirmation | **Done.** Edge function `ff-signup` |
 | iOS project | **Not created** |
 | Website redesign | **Paused.** Waiting on photo picks and copy direction |
 | Split the rest of `App.jsx` | Partly done. Still 3,429 lines |
 
-Tests: `npm test` runs Vitest, 177 tests, all passing. None cover lifting.
+Tests: `npm test` runs Vitest, 210 tests, all passing. Streaks, records and the share summary are still untested because they live in `App.jsx`.
 
 ---
 
@@ -132,7 +132,7 @@ All known problems are in `docs/AUDIT.md`. Notes that don't fit there:
 
 ## 6. What To Do Next
 
-1. Audit round 1: finding 1 (rest timer), finding 2 (sets never done), and the lifting tests from finding 13. Write the tests first.
+1. Done: audit round 1.
 2. Audit round 2: findings 3 and 7, plus the sign-in name message from finding 5.
 3. Audit round 3: finding 9, then `npx cap add ios` and the first TestFlight build (`docs/MASTER-CONTEXT.md` section 6).
 

@@ -24,8 +24,8 @@ The foundation is good. The running engine is careful and well tested, every `ir
 
 | # | Finding | Status | Size |
 |---|---|---|---|
-| 1 | Rest timer stops starting once you edit any weight or rep | Reproduced | Small |
-| 2 | Sets you never did are saved and counted | Reproduced | Medium |
+| 1 | Rest timer stopped starting once you edited any weight or rep | **Fixed** | Small |
+| 2 | Sets you never did were saved and counted | **Fixed** | Medium |
 | 3 | Any user can force a friendship and read someone's posts | Confirmed in code | Small |
 | 4 | AI endpoints had no limits and could be run up on purpose | **Built** | Medium |
 | 5 | People can be locked out of their account for good | Confirmed in code | Medium |
@@ -36,7 +36,7 @@ The foundation is good. The running engine is careful and well tested, every `ir
 | 10 | App Store requirements are missing | Confirmed in code | Large |
 | 11 | A dropped connection can wipe or duplicate running data | Confirmed in code | Medium |
 | 12 | Coach replies can be cut off or blank, and Stop doesn't stop the bill | Confirmed in code | Medium |
-| 13 | The progression engine has no tests | Confirmed | Medium |
+| 13 | The progression engine had no tests | **Mostly fixed** | Medium |
 | 14 | No crash or error reporting | Confirmed | Small |
 | 15 | Settings from two devices overwrite each other | Confirmed in code | Medium |
 | 16 | Streaks and perfect weeks are judged unfairly | Confirmed in code | Medium |
@@ -50,7 +50,9 @@ The foundation is good. The running engine is careful and well tested, every `ir
 
 ## 2. Findings
 
-### 1. The rest timer breaks, five different ways
+### 1. The rest timer breaks, five different ways (fixed December 24)
+
+**Fixed:** it starts after every edit, runs from the clock, survives a reload, and Off stays off. It also shows "Rest is over" when it ends. **Left for the native build:** an alert while the phone is locked. The original finding is below.
 
 **Where:** `src/App.jsx:1190-1206` (`toggleDone`), `630-655` (countdown), `683` and `2514` (setting).
 
@@ -66,7 +68,15 @@ The foundation is good. The running engine is careful and well tested, every `ir
 
 **Size:** Small. The lock screen alert is part of the native phase.
 
-### 2. Sets you never did are saved and counted
+### 2. Sets you never did are saved and counted (fixed December 24)
+
+**Fixed:**
+- Only sets with reps, a tick or a note are saved, and the app says how many it left out. Skipping an exercise doesn't remove it from your plan.
+- Every stat, record and goal ignores sets with 0 reps, so old workouts count correctly without being edited.
+- Ticking a blank set still logs the goal in one tap, then shows "Logged 9 reps. Not right?" with -1 and +1 beside it.
+- Two related bugs: "+ Add Set" copied the last reps as if they were done, and unticking a set kept the filled-in reps.
+
+The original finding is below.
 
 **Where:** `src/App.jsx:1236-1249` (`cleanExercises`), `479` (`workSets`), `484` (`getLast`), `212-217` (`buildShareSummary`), `1198-1201` (`toggleDone`).
 
@@ -259,7 +269,9 @@ None of these block TestFlight on your own phone.
 
 **Size:** Medium.
 
-### 13. The progression engine has no tests
+### 13. The progression engine has no tests (mostly fixed December 24)
+
+**Added:** 33 tests for goals, targets, starting weights, what counts as a set, saving, and the rest timer. **Still open:** streaks, records and the share summary, which are inside `App.jsx`, and ESLint.
 
 **Where:** `src/lib/progression.js`, `src/lib/lifting.js`.
 
@@ -442,7 +454,7 @@ From their App Store listings and help pages in December 2026. "Not listed" mean
 
 Each round is one or more separate commits.
 
-1. **Trust the workout:** findings 1 and 2, with the matching tests from 13.
+1. **Trust the workout: done December 24.** Findings 1 and 2, with the matching tests from 13.
 2. **Close the holes:** findings 3 and 7, plus the username message from 5. Finding 4 is built.
 3. **Ready for iPhone:** finding 9, then the first TestFlight build.
 4. **Never lose anything:** findings 6, 8, 11 and 15.
