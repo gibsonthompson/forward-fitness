@@ -21,7 +21,8 @@ Current status, open decisions and next steps: @docs/HANDOFF.md (update it at th
 - **The Apple Developer Program is approved.** The native phase can start.
 - **The full audit is done** (`docs/AUDIT.md`), and Gibson has seen it. **AI usage limits are built** and pushed.
 - **Audit round 1 is done:** rest timer, sets that were never done, lifting tests.
-- **Next:** round 2 (friend rule, sign out data, sign-in name), round 3 (iPhone blockers), then the first TestFlight build.
+- **Round 2:** sign-out data and sign-in name are done. The friend rule fix is written but not applied (`docs/HANDOFF.md` section 6).
+- **Next:** apply the friend rule fix, then round 3 (iPhone blockers), then the first TestFlight build.
 - **There is no `ios/` folder yet.** Capacitor 8 is installed and `capacitor.config.ts` exists.
 - **Use Xcode 26.3.** It runs on Gibson's current macOS and meets Apple's upload rule.
 

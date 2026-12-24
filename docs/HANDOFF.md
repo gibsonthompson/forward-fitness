@@ -12,7 +12,7 @@ Read this after `CLAUDE.md`, `docs/MASTER-CONTEXT.md` and `docs/AUDIT.md`. The m
 
 | Area | State |
 |---|---|
-| Audit | **Done.** Round 1 is fixed (findings 1, 2 and most of 13). Next is round 2 |
+| Audit | **Done.** Round 1 is fixed (findings 1, 2 and most of 13). Round 2: findings 7 and the message part of 5 are done. Finding 3 has a migration written but **not applied** |
 | AI usage limits | **Built** (finding 4). Never run against the real AI |
 | Forward Fitness Pro | **Planned.** Don't build payments yet |
 | Running coach engine, tables, Run tab | **Done** |
@@ -27,7 +27,7 @@ Read this after `CLAUDE.md`, `docs/MASTER-CONTEXT.md` and `docs/AUDIT.md`. The m
 | Website redesign | **Paused.** Waiting on photo picks and copy direction |
 | Split the rest of `App.jsx` | Partly done. Still 3,429 lines |
 
-Tests: `npm test` runs Vitest, 210 tests, all passing. Streaks, records and the share summary are still untested because they live in `App.jsx`.
+Tests: `npm test` runs Vitest, 217 tests, all passing. Streaks, records and the share summary are still untested because they live in `App.jsx`.
 
 ---
 
@@ -133,7 +133,7 @@ All known problems are in `docs/AUDIT.md`. Notes that don't fit there:
 ## 6. What To Do Next
 
 1. Done: audit round 1.
-2. Audit round 2: findings 3 and 7, plus the sign-in name message from finding 5.
+2. Audit round 2: test and apply `20261224_iron_friends_rules.sql` (finding 3). The connector asks for a click on every risky statement and times out after 10 minutes. The local `supabase-forward` MCP server skips that, once Gibson signs in to it with `/mcp`.
 3. Audit round 3: finding 9, then `npx cap add ios` and the first TestFlight build (`docs/MASTER-CONTEXT.md` section 6).
 
 **To reproduce the bugs safely:** build the app, serve it on port 3107, and use Playwright with every Supabase request faked. Never test against live data.

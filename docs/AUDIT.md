@@ -100,6 +100,8 @@ The original finding is below.
 
 ### 3. Any user can force a friendship and read someone's posts
 
+**Fix written, NOT applied yet.** It is in `supabase/migrations/20261224_iron_friends_rules.sql`. Test it as real roles in a rolled-back transaction, then apply it.
+
 **Where:** the live database rule `fr_accept` on `iron_friendships`. It allows an update when `auth.uid() = addressee`, and afterwards checks only that the addressee is still you and the status is `accepted`. The migration is not in the repo.
 
 **The problem:** nothing stops the person accepting a request from also changing **who sent it**. With two accounts, someone can send themselves a request, change the sender to any other user, and accept. They are now that person's "friend" and can read all their posts, including the gym name and street address if shared. User ids are readable by every signed-in user through `iron_public_profiles`.
@@ -150,6 +152,8 @@ This was proven by reading the rule and checking that no trigger blocks it. It w
 
 ### 5. People can be locked out for good
 
+**Partly fixed December 24.** Profile shows the real sign-in name, and the sign-in error hints at it. Password recovery is still missing.
+
 **Where:** `src/App.jsx:987-995` (`setHandle`), `546` (login address), `548-615` (`AuthScreen`), `site/onboarding.js`.
 
 - **No password recovery.** A forgotten password means a lost account.
@@ -182,6 +186,8 @@ This was proven by reading the rule and checking that no trigger blocks it. It w
 **Size:** Medium.
 
 ### 7. Data left behind after signing out
+
+**Fixed December 24.** Everything saved on the phone belongs to one account (`src/lib/localData.js`). Signing out deletes the Coach chat and sends unsent Timer sessions first. An unfinished workout stays for its owner only.
 
 **Where:** `src/App.jsx:538` (sign out), `1096-1116` (`ff-draft`), `2656-2671` (`ff-chat`), `src/services/stopwatch.js` (`ff-stopwatch-pending`, `ff-lap-timer`).
 
