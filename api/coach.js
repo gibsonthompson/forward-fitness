@@ -8,6 +8,7 @@
 // with { error, code: "limit", resets_at }.
 // Needs ANTHROPIC_API_KEY, VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY.
 import { beginAi, bearer } from "../server/aiUsage.js";
+import { cors } from "../server/cors.js";
 
 const MODELS = ["claude-sonnet-5-5", "claude-haiku-5-5"];
 const WEB_SEARCH = { type: "web_search_20250305", name: "web_search", max_uses: 3 };
@@ -104,6 +105,7 @@ function callAnthropic(key, model, system, messages, withSearch, withPlan) {
 }
 
 export default async function handler(req, res) {
+  if (cors(req, res)) return;
   if (req.method !== "POST") { res.status(405).json({ error: "Method not allowed" }); return; }
 
   const key = process.env.ANTHROPIC_API_KEY;

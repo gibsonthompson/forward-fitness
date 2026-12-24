@@ -17,6 +17,7 @@ import {
   trainingPaces, predictRace, formatPace, formatClock, raceTimeFromVdot, LIMITS, SESSION_TYPES, daysBetween,
 } from "../src/lib/running/index.js";
 import { beginAi, bearer } from "../server/aiUsage.js";
+import { cors } from "../server/cors.js";
 
 const MODEL = "claude-sonnet-5-5";
 const DEADLINE_MS = 50_000; // stay inside the function's 60 second limit
@@ -154,6 +155,7 @@ function athleteBrief(goal, vdot, startWeeklyM, opts) {
 }
 
 export default async function handler(req, res) {
+  if (cors(req, res)) return;
   if (req.method !== "POST") { res.status(405).json({ error: "Method not allowed" }); return; }
   if (!process.env.ANTHROPIC_API_KEY) { res.status(200).json({ source: "baseline", reason: "not-configured" }); return; }
   if (!bearer(req)) { res.status(401).json({ error: "Please sign in again." }); return; }
