@@ -213,6 +213,8 @@ Two workouts on the same day also have no fixed order, so "last time" can pick e
 
 ### 9. The iPhone build will ship with broken pieces
 
+**Built December 24, not yet run on an iPhone.** Every row below has a fix in the code. The native share sheet, permissions and notch spacing still need a real device.
+
 | Problem | Where | Status |
 |---|---|---|
 | **Coach and AI plans fail.** The live site answers the phone app's permission check with 405 and sends no CORS headers | `api/coach.js`, `api/run-plan.js` | Reproduced live |

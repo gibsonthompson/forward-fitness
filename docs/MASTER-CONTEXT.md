@@ -55,10 +55,10 @@ Sharing and friends support those two. The destination is a premium iPhone app w
 | Progress, records, streaks, achievements | Live, breaks past 200 workouts (section 5) |
 | Running coach engine and plans | Live, tested |
 | AI personalization of running plans | Built, **unproven in production** |
-| AI coach chat | Live on the web, **will fail in the native app** |
+| AI coach chat | Live on the web. The API now allows the native app, untested on a device |
 | Friends, feed, Props | Live, basic. **Friend rule has a security hole** (audit finding 3). No posts or friendships exist yet |
 | Share card | Live, basic |
-| iOS project (`ios/` folder) | **Not created** |
+| iOS project (`ios/` folder) | **Created December 24, never compiled** |
 | GPS run tracking | **Not built.** Spec only |
 | AI running routes | **Not built.** New |
 | Live Activity, Apple Health, Apple Watch | **Not built** |
@@ -143,9 +143,9 @@ All ten numbered items and all the smaller gaps were confirmed on December 24. `
 5. **Lifting tests: added December 24.** Streaks, records and the share summary are still inside `App.jsx` with no tests.
 
 ### Blocks the native app
-6. **The AI coach will fail in the native app.** The app loads from `capacitor://localhost`, so calls to the live domain are cross-origin. `api/coach.js` and `api/run-plan.js` send no CORS headers and answer OPTIONS with 405. Allow only the app's own origins.
-7. **Hardcoded `/train/icons/` paths** in the share card (canvas and preview) won't load in the native build. Search for every other `/train/` path.
-8. **The share screen asks for location**, so iOS needs a when-in-use location message in `Info.plist` before the first build.
+6. **AI calls from the native app: fixed December 24** (`server/cors.js`). Only the app's own origins are allowed.
+7. **Hardcoded `/train/` paths: fixed December 24.** Use `import.meta.env.BASE_URL`.
+8. **Permission messages: added December 24** for location, camera and saving photos.
 
 ### Unproven
 9. **AI plan personalization has never been confirmed live.** The database has 4 running plans and none has `phases.source = "ai"`. All 4 were created before the feature was committed, so they prove nothing either way. Both this and the coach's "move a run" card have only been tested with a fake model.
@@ -176,9 +176,9 @@ All ten numbered items and all the smaller gaps were confirmed on December 24. `
 
 ### First TestFlight build
 1. `npm install`, then `npm run build:mobile`.
-2. `npx cap add ios`, `npx cap sync ios`, `npx cap open ios`. Commit the `ios/` folder.
+2. Done: the `ios/` folder is committed. After any app change run `npm run cap:sync`, then `npx cap open ios`.
 3. Signing: Gibson's team, automatic signing, bundle ID `app.forwardfitness`. If Apple says the ID is taken, stop and ask him.
-4. App icon needs a 1024 px source. The repo only has 192 and 512, so make one from the brand mark. Never upscale.
+4. Done: the 1024 px icon is drawn from `assets/icon.svg`.
 5. `Info.plist`: display name, `ITSAppUsesNonExemptEncryption` set to NO, and messages only for permissions the app uses.
 6. App Store Connect: accept any agreements, then create the app record.
 7. Version 1.0.0, build 1. Raise the build number on every upload.

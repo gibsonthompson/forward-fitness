@@ -23,11 +23,11 @@ Read this after `CLAUDE.md`, `docs/MASTER-CONTEXT.md` and `docs/AUDIT.md`. The m
 | Saved sets | **Fixed.** Old rows with 0 reps stay in the database and are ignored by every stat |
 | Friends | Live. **Security hole in the accept rule** (finding 3). No posts or friendships exist yet |
 | Signup without email confirmation | **Done.** Edge function `ff-signup` |
-| iOS project | **Not created** |
+| iOS project | **Created, never compiled.** Xcode is not installed yet. Icon source is `assets/icon.svg` |
 | Website redesign | **Paused.** Waiting on photo picks and copy direction |
 | Split the rest of `App.jsx` | Partly done. Still 3,429 lines |
 
-Tests: `npm test` runs Vitest, 217 tests, all passing. Streaks, records and the share summary are still untested because they live in `App.jsx`.
+Tests: `npm test` runs Vitest, 223 tests, all passing. Streaks, records and the share summary are still untested because they live in `App.jsx`.
 
 ---
 
@@ -134,7 +134,7 @@ All known problems are in `docs/AUDIT.md`. Notes that don't fit there:
 
 1. Done: audit round 1.
 2. Audit round 2: test and apply `20261224_iron_friends_rules.sql` (finding 3). The connector asks for a click on every risky statement and times out after 10 minutes. The local `supabase-forward` MCP server skips that, once Gibson signs in to it with `/mcp`.
-3. Audit round 3: finding 9, then `npx cap add ios` and the first TestFlight build (`docs/MASTER-CONTEXT.md` section 6).
+3. Audit round 3 is built (finding 9). Next is the first TestFlight build, from step 3 in `docs/MASTER-CONTEXT.md` section 6. Check on the phone: Share and Save Image, profile photo from the camera, nearby places, notch and home bar spacing.
 
 **To reproduce the bugs safely:** build the app, serve it on port 3107, and use Playwright with every Supabase request faked. Never test against live data.
 
