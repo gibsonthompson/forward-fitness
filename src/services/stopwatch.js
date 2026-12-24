@@ -1,16 +1,16 @@
 // Stopwatch history in Supabase, with a local queue so a session is never lost offline.
+// The queue belongs to one account, so it can never upload to someone else's history.
 import { supabase } from "../supabaseClient";
+import { readLocal, writeLocal } from "../lib/localData";
 
 const PENDING = "ff-stopwatch-pending";
 
-function readPending() {
-  try { return JSON.parse(localStorage.getItem(PENDING) || "[]"); } catch (e) { return []; }
-}
-function writePending(list) {
-  try { localStorage.setItem(PENDING, JSON.stringify(list)); } catch (e) { /* storage full or blocked */ }
-}
+function writePending(userId, list) { writeLocal(PENDING, userId, list); }
 
-export function pendingSessions() { return readPending(); }
+export function pendingSessions(userId) {
+  const list = readLocal(PENDING, userId, []);
+  return Array.isArray(list) ? list : [];
+}
 
 export async function loadSessions() {
   const res = await supabase.from("iron_stopwatch_sessions").select("*").order("started_at", { ascending: false }).limit(200);
@@ -19,34 +19,35 @@ export async function loadSessions() {
 }
 
 // Saves one session. If the network or database fails, it waits in the local queue.
-export async function saveSession(session) {
+export async function saveSession(userId, session) {
   const row = { title: session.title || null, started_at: session.started_at, total_ms: Math.round(session.total_ms), laps: session.laps || [] };
   const res = await supabase.from("iron_stopwatch_sessions").insert(row).select().single();
   if (res.error) {
-    writePending(readPending().concat([Object.assign({ localId: "local-" + Date.now() }, row)]));
+    writePending(userId, pendingSessions(userId).concat([Object.assign({ localId: "local-" + Date.now() }, row)]));
     return { queued: true };
   }
   return { row: res.data };
 }
 
 // Sends anything saved while offline. Returns the rows that made it.
-export async function flushPending() {
-  const list = readPending();
+export async function flushPending(userId) {
+  const list = pendingSessions(userId);
   if (!list.length) return [];
   const sent = [];
-  const keep = [];
   for (const p of list) {
     const row = { title: p.title, started_at: p.started_at, total_ms: p.total_ms, laps: p.laps };
     const res = await supabase.from("iron_stopwatch_sessions").insert(row).select().single();
-    if (res.error) keep.push(p); else sent.push(res.data);
+    if (res.error) continue;
+    sent.push(res.data);
+    // Read again: another session may have been saved while this one was sending.
+    writePending(userId, pendingSessions(userId).filter((x) => x.localId !== p.localId));
   }
-  writePending(keep);
   return sent;
 }
 
-export async function deleteSession(id) {
+export async function deleteSession(userId, id) {
   if (String(id).startsWith("local-")) {
-    writePending(readPending().filter((p) => p.localId !== id));
+    writePending(userId, pendingSessions(userId).filter((p) => p.localId !== id));
     return;
   }
   const res = await supabase.from("iron_stopwatch_sessions").delete().eq("id", id);

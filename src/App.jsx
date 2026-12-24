@@ -13,6 +13,8 @@ import { installViewportVars } from "./ui/theme";
 import { recommend, plannedSets, workSetsOf } from "./lib/progression";
 import { workSets, bestSet, getLast, toggleSet, nextSet, cleanExercises } from "./lib/sets";
 import { restSecondsFrom, newRest, restLeft, adjustedRest, saveRest, loadRest } from "./lib/rest";
+import { readLocal, writeLocal, clearLocal, claimOldData, hasDraft, signInName, signOutNotice } from "./lib/localData";
+import { flushPending, pendingSessions } from "./services/stopwatch";
 
 installViewportVars();
 
@@ -494,8 +496,15 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
-    supabase.auth.getSession().then(({ data }) => { if (active) setSession(data.session); });
-    const { data: sub } = supabase.auth.onAuthStateChange((_evt, s) => setSession(s));
+    // Runs before any screen reads what's saved on the phone.
+    let opened = false; // true once we know who was signed in when the app opened
+    const enter = (s) => {
+      if (s) claimOldData(s.user.id, !opened);
+      opened = true;
+      if (active) setSession(s);
+    };
+    supabase.auth.getSession().then(({ data }) => { if (!opened) enter(data.session); });
+    const { data: sub } = supabase.auth.onAuthStateChange((_evt, s) => enter(s));
     return () => { active = false; sub.subscription.unsubscribe(); };
   }, []);
 
@@ -508,7 +517,7 @@ export default function App() {
     );
   }
   if (!session) return <AuthScreen />;
-  return <Main userId={session.user.id} onSignOut={() => supabase.auth.signOut()} />;
+  return <Main key={session.user.id} userId={session.user.id} login={signInName(session.user)} />;
 }
 
 // ─── AUTH SCREEN (username + password) ───
@@ -547,7 +556,7 @@ function AuthScreen() {
       const raw = (err && err.message) || "";
       let text = raw;
       if (/already registered/i.test(raw)) text = "That username is taken";
-      else if (/invalid login credentials/i.test(raw)) text = "Wrong username or password";
+      else if (/invalid login credentials/i.test(raw)) text = "Wrong username or password. If you changed your username, sign in with your first one.";
       setMsg({ type: "err", text: text || "Something went wrong" });
     }
     setBusy(false);
@@ -585,7 +594,6 @@ function AuthScreen() {
 // ─── App ───
 function Main(props) {
   const USER_ID = props.userId;
-  const onSignOut = props.onSignOut;
   const [tab, setTab] = useState("workout");
   const [loading, setLoading] = useState(true);
   const [workouts, setWorkouts] = useState([]);
@@ -600,6 +608,19 @@ function Main(props) {
     setTimeout(() => setToast(null), 2500);
   }
 
+  // Unfinished workouts and unsent Timer sessions stay on the phone for this account only.
+  // The Coach chat is deleted.
+  async function onSignOut() {
+    if (pendingSessions(USER_ID).length) await Promise.race([flushPending(USER_ID).catch(() => {}), new Promise((r) => setTimeout(r, 4000))]);
+    const me = socialRef.current.me;
+    const notice = signOutNotice({ draft: hasDraft(USER_ID), unsent: pendingSessions(USER_ID).length, login: props.login, handle: me && me.username });
+    if (notice && !(await appConfirm({ title: "Sign Out?", message: notice, confirmLabel: "Sign Out", cancelLabel: "Stay" }))) return;
+    let error = null;
+    try { error = (await supabase.auth.signOut()).error; } catch (e) { error = e; }
+    if (error) { flash("Couldn't sign out. Check your connection and try again.", "err"); return; }
+    clearLocal("ff-chat", USER_ID);
+  }
+
   useEffect(() => { saveRest(rest, USER_ID); }, [rest, USER_ID]);
   function startRest(seconds) { setRest(newRest(seconds, Date.now())); }
   function adjustRest(delta) { setRest((r) => adjustedRest(r, delta, Date.now())); }
@@ -612,6 +633,7 @@ function Main(props) {
 
   // Load everything on mount
   useEffect(() => {
+    registerCustomExercises([]); // not the last person's
     (async () => {
       try {
         const r1 = await supabase.from("iron_workouts").select("*").eq("user_id", USER_ID).order("date", { ascending: false }).limit(200);
@@ -664,7 +686,7 @@ function Main(props) {
       const res = await supabase.from("iron_workouts").insert({ user_id: USER_ID, date: workout.date, exercises: workout.exercises }).select().single();
       if (res.error) throw res.error;
       setWorkouts((prev) => prev.concat([{ id: res.data.id, date: res.data.date, exercises: res.data.exercises }]));
-      localStorage.removeItem("ff-draft");
+      clearLocal("ff-draft", USER_ID);
       flash("Workout saved" + (skipped ? ". Left out " + skipped + (skipped === 1 ? " set" : " sets") + " you didn't do" : "!"));
       markRunnerStrengthDone(workout.date).catch(() => {}); // counts for the running plan's strength day
       return res.data.id || true;
@@ -946,7 +968,7 @@ function Main(props) {
     if (h.length < 3) { flash("Usernames need at least 3 letters or numbers", "err"); return false; }
     const r = await supabase.from("iron_public_profiles").upsert({ user_id: USER_ID, username: h, avatar: profile.avatar || null, updated_at: new Date().toISOString() }, { onConflict: "user_id" });
     if (r.error) { flash(r.error.code === "23505" ? "@" + h + " is taken" : "Could not save username", "err"); return false; }
-    const ok = await updateProfile({ username: h }, "Username saved");
+    const ok = await updateProfile({ username: h }, props.login && props.login !== h ? "Username saved. You still sign in with @" + props.login : "Username saved");
     await loadSocial();
     return ok;
   }
@@ -979,12 +1001,12 @@ function Main(props) {
       </header>
 
       <div style={{ padding: "16px 20px" }}>
-        {tab === "workout" && <WorkoutTab workouts={workouts} onSave={saveWorkout} onUpdate={updateWorkout} onDelete={deleteWorkout} flash={flash} startRest={startRest} stopRest={stopRest} restSeconds={profile.restSeconds} onCreateExercise={addCustomExercise} splits={currentSplits} weekSchedule={profile.weekSchedule || []} onSaveSchedule={saveSchedule} onSyncSplit={syncSplitFromWorkout} profile={profile} onSaveProfile={updateProfile} onPost={createPost} />}
+        {tab === "workout" && <WorkoutTab userId={USER_ID} workouts={workouts} onSave={saveWorkout} onUpdate={updateWorkout} onDelete={deleteWorkout} flash={flash} startRest={startRest} stopRest={stopRest} restSeconds={profile.restSeconds} onCreateExercise={addCustomExercise} splits={currentSplits} weekSchedule={profile.weekSchedule || []} onSaveSchedule={saveSchedule} onSyncSplit={syncSplitFromWorkout} profile={profile} onSaveProfile={updateProfile} onPost={createPost} />}
         {tab === "run" && <RunTab flash={flash} />}
-        {tab === "timer" && <StopwatchTab flash={flash} />}
+        {tab === "timer" && <StopwatchTab userId={USER_ID} flash={flash} />}
         {tab === "progress" && <ProgressTab workouts={workouts} weekSchedule={profile.weekSchedule || []} social={social} />}
-        {tab === "coach" && <CoachTab workouts={workouts} profile={profile} splits={currentSplits} weekSchedule={profile.weekSchedule || []} />}
-        {tab === "profile" && <ProfileTab profile={profile} workouts={workouts} weekSchedule={profile.weekSchedule || []} onSave={updateProfile} onSignOut={onSignOut} social={social} />}
+        {tab === "coach" && <CoachTab userId={USER_ID} workouts={workouts} profile={profile} splits={currentSplits} weekSchedule={profile.weekSchedule || []} />}
+        {tab === "profile" && <ProfileTab login={props.login} profile={profile} workouts={workouts} weekSchedule={profile.weekSchedule || []} onSave={updateProfile} onSignOut={onSignOut} social={social} />}
       </div>
 
       {rest && <RestBar rest={rest} onAdjust={adjustRest} onSkip={stopRest} onOver={restOver} />}
@@ -1057,15 +1079,15 @@ const restBtn = { background: "rgba(255,255,255,.1)", border: "1px solid rgba(25
 
 // ─── WORKOUT TAB ───
 function WorkoutTab(props) {
-  const { workouts, onSave, onUpdate, onDelete, flash, startRest, stopRest, restSeconds, onCreateExercise, splits, weekSchedule, onSaveSchedule, onSyncSplit } = props;
+  const { workouts, onSave, onUpdate, onDelete, flash, startRest, stopRest, restSeconds, onCreateExercise, splits, weekSchedule, onSaveSchedule, onSyncSplit, userId: USER_ID } = props;
 
   const [workout, setWorkout] = useState(() => {
-    try { const d = localStorage.getItem("ff-draft"); return d ? JSON.parse(d) : { date: today(), exercises: [] }; }
-    catch (e) { return { date: today(), exercises: [] }; }
+    const d = readLocal("ff-draft", USER_ID, null);
+    return d && Array.isArray(d.exercises) ? d : { date: today(), exercises: [] };
   });
   const [activeSplitId, setActiveSplitId] = useState(() => {
-    try { const d = JSON.parse(localStorage.getItem("ff-draft") || "null"); return d && d.splitId ? d.splitId : null; }
-    catch (e) { return null; }
+    const d = readLocal("ff-draft", USER_ID, null);
+    return (d && d.splitId) || null;
   });
   const [picker, setPicker] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -1074,13 +1096,13 @@ function WorkoutTab(props) {
   const [splitsOpen, setSplitsOpen] = useState(false);
   const [shareData, setShareData] = useState(null); // finished-workout summary to share
   const [showAllRecent, setShowAllRecent] = useState(false);
-  const [startedAt, setStartedAt] = useState(() => { try { const d = JSON.parse(localStorage.getItem("ff-draft") || "null"); return d && d.startedAt ? d.startedAt : null; } catch (e) { return null; } });
+  const [startedAt, setStartedAt] = useState(() => { const d = readLocal("ff-draft", USER_ID, null); return (d && d.startedAt) || null; });
   // Strength day from the running plan, if there is one today.
   const [runnerStrength, setRunnerStrength] = useState(null);
   useEffect(() => { todayRunnerStrength(today()).then(setRunnerStrength).catch(() => {}); }, [workouts.length]);
 
   useEffect(() => {
-    if (workout.exercises.length > 0) localStorage.setItem("ff-draft", JSON.stringify(Object.assign({}, workout, { splitId: activeSplitId, startedAt })));
+    if (workout.exercises.length > 0) writeLocal("ff-draft", USER_ID, Object.assign({}, workout, { splitId: activeSplitId, startedAt }));
   }, [workout, activeSplitId, startedAt]);
 
   // Sets and rep range for an exercise: the workout's saved target, or a research-based default.
@@ -1172,7 +1194,7 @@ function WorkoutTab(props) {
   function removeExercise(exIdx) {
     setWorkout((w) => {
       const exercises = w.exercises.filter((_, i) => i !== exIdx);
-      if (exercises.length === 0) localStorage.removeItem("ff-draft");
+      if (exercises.length === 0) clearLocal("ff-draft", USER_ID);
       return { date: w.date, exercises };
     });
   }
@@ -1228,7 +1250,7 @@ function WorkoutTab(props) {
       const yes = await appConfirm({ title: "Discard workout?", message: "Sets you entered won't be saved.", confirmLabel: "Discard", cancelLabel: "Keep going", danger: true });
       if (!yes) return;
     }
-    localStorage.removeItem("ff-draft");
+    clearLocal("ff-draft", USER_ID);
     stopRest();
     setActiveSplitId(null);
     setStartedAt(null);
@@ -2600,9 +2622,10 @@ function coachPrompts(workouts) {
 }
 
 function CoachTab(props) {
-  const { workouts, profile, splits, weekSchedule } = props;
+  const { workouts, profile, splits, weekSchedule, userId: USER_ID } = props;
   const [messages, setMessages] = useState(() => {
-    try { const d = localStorage.getItem("ff-chat"); return d ? JSON.parse(d) : []; } catch (e) { return []; }
+    const saved = readLocal("ff-chat", USER_ID, []);
+    return Array.isArray(saved) ? saved : [];
   });
   const [input, setInput] = useState("");
   const [streaming, setStreaming] = useState(false);
@@ -2618,7 +2641,7 @@ function CoachTab(props) {
   useEffect(() => { refreshRunCtx(); }, []);
 
   useEffect(() => {
-    try { localStorage.setItem("ff-chat", JSON.stringify(messages.filter((m) => m.content).map((m) => ({ role: m.role, content: m.content, sources: m.sources || undefined, proposal: m.proposal || undefined })).slice(-60))); } catch (e) {}
+    writeLocal("ff-chat", USER_ID, messages.filter((m) => m.content).map((m) => ({ role: m.role, content: m.content, sources: m.sources || undefined, proposal: m.proposal || undefined })).slice(-60));
     const el = scrollRef.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [messages, streaming, error]);
@@ -2719,7 +2742,7 @@ function CoachTab(props) {
       if (!yes) return;
     }
     setMessages([]); setError(null);
-    try { localStorage.removeItem("ff-chat"); } catch (e) {}
+    clearLocal("ff-chat", USER_ID);
   }
   function onKey(e) {
     if (e.key === "Enter" && !e.shiftKey && window.matchMedia && window.matchMedia("(hover: hover)").matches) { e.preventDefault(); send(); }
@@ -3083,7 +3106,11 @@ function ProfileTab(props) {
             <span style={{ position: "absolute", left: 14, top: "50%", transform: "translateY(-50%)", fontSize: 16, fontWeight: 600, color: "#9ca3af" }}>@</span>
             <input style={Object.assign({}, fieldStyle, { paddingLeft: 30, padding: "12px 16px 12px 30px" })} value={username} onChange={(e) => setUsername(e.target.value)} placeholder="username" autoCapitalize="none" autoCorrect="off" />
           </div>
-          <p style={{ fontSize: 12.5, color: "#9ca3af", margin: "8px 0 12px", lineHeight: 1.45 }}>Friends find you by this. Letters, numbers, dots, dashes, underscores.</p>
+          <p style={{ fontSize: 12.5, color: "#9ca3af", margin: "8px 0 12px", lineHeight: 1.45, textWrap: "pretty" }}>Friends find you by this. Letters, numbers, dots, dashes, underscores.</p>
+          {props.login && <div style={{ background: "#f0f5ff", border: "1px solid #dbe9fd", borderRadius: 12, padding: "10px 14px", margin: "0 0 12px", lineHeight: 1.4 }}>
+            <div style={{ fontSize: 14, fontWeight: 700, color: "#1a5fd0", overflowWrap: "anywhere" }}>You sign in with @{props.login}</div>
+            <div style={{ fontSize: 12.5, color: "#6b7280", marginTop: 2, textWrap: "pretty" }}>This never changes, even if you change your username.</div>
+          </div>}
           <button onClick={saveName} disabled={busy || !changed} style={{ width: "100%", background: busy || !changed ? "#c7d6f0" : "#1a73e8", color: "#fff", border: "none", borderRadius: 12, padding: "12px", fontSize: 14, fontWeight: 700, minHeight: 46 }}>{busy ? "Saving..." : "Save Username"}</button>
         </div>
       </div>

@@ -5,14 +5,13 @@ import { useState, useEffect, useRef } from "react";
 import { cardStyle, labelStyle, BORDER, shadowPrimary } from "../ui/theme";
 import { appConfirm } from "../ui/confirm";
 import { loadSessions, saveSession, flushPending, deleteSession, renameSession, pendingSessions } from "../services/stopwatch";
+import { readLocal, writeLocal } from "../lib/localData";
 
 const KEY = "ff-lap-timer";
 // accumulated: session ms banked before the current run. lapMark: session ms when the current lap began.
 const EMPTY = { startedAt: null, runStart: null, accumulated: 0, lapMark: 0, laps: [] };
 
-function readState() {
-  try { return Object.assign({}, EMPTY, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (e) { return Object.assign({}, EMPTY); }
-}
+function readState(userId) { return Object.assign({}, EMPTY, readLocal(KEY, userId, {})); }
 
 function elapsedOf(st, now) {
   return st.accumulated + (st.runStart ? now - st.runStart : 0);
@@ -75,7 +74,8 @@ function useWakeLock(on) {
 
 export default function StopwatchTab(props) {
   const flash = props.flash || (() => {});
-  const [st, setSt] = useState(readState);
+  const userId = props.userId;
+  const [st, setSt] = useState(() => readState(userId));
   const [now, setNow] = useState(Date.now());
   const [history, setHistory] = useState(null);
   const [histErr, setHistErr] = useState(false);
@@ -84,7 +84,7 @@ export default function StopwatchTab(props) {
   const raf = useRef(0);
   useWakeLock(running);
 
-  useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* blocked */ } }, [st]);
+  useEffect(() => { writeLocal(KEY, userId, st); }, [st, userId]);
 
   useEffect(() => {
     if (!running) { setNow(Date.now()); return; }
@@ -100,13 +100,13 @@ export default function StopwatchTab(props) {
   async function refresh() {
     setHistErr(false);
     try {
-      await flushPending();
+      await flushPending(userId);
       const rows = await loadSessions();
-      const local = pendingSessions().map((p) => Object.assign({ id: p.localId, pending: true }, p));
+      const local = pendingSessions(userId).map((p) => Object.assign({ id: p.localId, pending: true }, p));
       setHistory(local.concat(rows));
     } catch (e) {
       setHistErr(true);
-      setHistory((h) => h || pendingSessions().map((p) => Object.assign({ id: p.localId, pending: true }, p)));
+      setHistory((h) => h || pendingSessions(userId).map((p) => Object.assign({ id: p.localId, pending: true }, p)));
     }
   }
   useEffect(() => { refresh(); }, []);
@@ -141,7 +141,7 @@ export default function StopwatchTab(props) {
     const laps = st.laps.concat(e - st.lapMark >= 500 ? [e - st.lapMark] : []).map((ms) => Math.round(ms));
     if (!laps.length) { clear(); return; }
     setSaving(true);
-    const res = await saveSession({ title: null, started_at: new Date(st.startedAt).toISOString(), total_ms: e, laps: { type: "laps", laps } });
+    const res = await saveSession(userId, { title: null, started_at: new Date(st.startedAt).toISOString(), total_ms: e, laps: { type: "laps", laps } });
     setSaving(false);
     clear();
     flash(res.queued ? "Saved on this phone. It will sync when you're back online." : "Session saved");
@@ -218,7 +218,7 @@ export default function StopwatchTab(props) {
         </div>
       )}
 
-      <History history={history} error={histErr} onRetry={refresh} onChange={refresh} flash={flash} />
+      <History userId={userId} history={history} error={histErr} onRetry={refresh} onChange={refresh} flash={flash} />
     </div>
   );
 }
@@ -240,7 +240,7 @@ function History(props) {
   async function remove(s) {
     const yes = await appConfirm({ title: "Delete this session?", message: "It will be removed from your history.", confirmLabel: "Delete", danger: true });
     if (!yes) return;
-    try { await deleteSession(s.id); props.onChange(); } catch (e) { props.flash("Couldn't delete. Check your connection."); }
+    try { await deleteSession(props.userId, s.id); props.onChange(); } catch (e) { props.flash("Couldn't delete. Check your connection."); }
   }
   async function saveName(s) {
     setRenaming(null);
