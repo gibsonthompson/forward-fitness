@@ -15,6 +15,7 @@ import { workSets, bestSet, getLast, toggleSet, nextSet, cleanExercises } from "
 import { restSecondsFrom, newRest, restLeft, adjustedRest, saveRest, loadRest } from "./lib/rest";
 import { readLocal, writeLocal, clearLocal, claimOldData, hasDraft, signInName, signOutNotice } from "./lib/localData";
 import { flushPending, pendingSessions } from "./services/stopwatch";
+import { shareImage, saveImage } from "./services/shareImage";
 
 installViewportVars();
 
@@ -563,8 +564,7 @@ function AuthScreen() {
   }
 
   return (
-    <div style={{ minHeight: "100vh", background: "#f5f7fa", display: "flex", alignItems: "center", justifyContent: "center", padding: 24, fontFamily: "Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif", color: "#1a2332" }}>
-      <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <div style={{ minHeight: "100vh", background: "#f5f7fa", display: "flex", alignItems: "center", justifyContent: "center", padding: 24, fontFamily: "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif", color: "#1a2332" }}>
       <style>{"*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}body{margin:0;background:#f5f7fa}input{font-family:inherit;font-size:16px!important}button{font-family:inherit;-webkit-appearance:none;cursor:pointer}"}</style>
       <div style={{ width: "100%", maxWidth: 380 }}>
         <h1 style={{ fontSize: 28, fontWeight: 700, textAlign: "center", marginBottom: 4 }}>Forward<span style={{ color: "#1a73e8" }}>Fitness</span></h1>
@@ -983,14 +983,13 @@ function Main(props) {
   );
 
   return (
-    <div style={{ background: "#f5f7fa", minHeight: "100vh", maxWidth: 520, margin: "0 auto", paddingBottom: rest ? "calc(170px + env(safe-area-inset-bottom))" : "calc(96px + env(safe-area-inset-bottom))", fontFamily: "Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif", color: "#1a2332" }}>
+    <div style={{ background: "#f5f7fa", minHeight: "100vh", maxWidth: 520, margin: "0 auto", paddingBottom: rest ? "calc(170px + env(safe-area-inset-bottom))" : "calc(96px + env(safe-area-inset-bottom))", fontFamily: "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif", color: "#1a2332" }}>
       <ConfirmHost />
-      <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-      <style>{"*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html{overscroll-behavior-y:none}body{margin:0;background:#f5f7fa;font-family:Inter,-apple-system,sans-serif;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;overscroll-behavior-y:none}input,textarea{font-family:inherit;font-size:16px!important;transition:border-color .15s ease,box-shadow .15s ease}input:focus,textarea:focus{border-color:#1a73e8;box-shadow:0 0 0 3px rgba(26,115,232,.18)}input[type=number]{-moz-appearance:textfield}input::-webkit-outer-spin-button,input::-webkit-inner-spin-button{-webkit-appearance:none}button{font-family:inherit;-webkit-appearance:none;cursor:pointer;transition:transform .12s cubic-bezier(.22,1,.36,1),box-shadow .2s ease,opacity .2s ease,background .2s ease}button:active:not(:disabled){transform:scale(.97)}div[style*='overflow-y: auto']{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}@keyframes spin{to{transform:rotate(360deg)}}@keyframes fadeIn{from{opacity:0;transform:translate(-50%,-8px)}to{opacity:1;transform:translate(-50%,0)}}@keyframes slideUp{from{transform:translateY(100%)}to{transform:translateY(0)}}@keyframes coachdot{0%,80%,100%{transform:translateY(0);opacity:.4}40%{transform:translateY(-4px);opacity:1}}@keyframes popIn{from{transform:scale(.96);opacity:0}to{transform:scale(1);opacity:1}}@media (prefers-reduced-motion:reduce){*{animation-duration:.001ms!important;transition-duration:.001ms!important}}"}</style>
+      <style>{"*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html{overscroll-behavior-y:none}body{margin:0;background:#f5f7fa;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;overscroll-behavior-y:none}input,textarea{font-family:inherit;font-size:16px!important;transition:border-color .15s ease,box-shadow .15s ease}input:focus,textarea:focus{border-color:#1a73e8;box-shadow:0 0 0 3px rgba(26,115,232,.18)}input[type=number]{-moz-appearance:textfield}input::-webkit-outer-spin-button,input::-webkit-inner-spin-button{-webkit-appearance:none}button{font-family:inherit;-webkit-appearance:none;cursor:pointer;transition:transform .12s cubic-bezier(.22,1,.36,1),box-shadow .2s ease,opacity .2s ease,background .2s ease}button:active:not(:disabled){transform:scale(.97)}div[style*='overflow-y: auto']{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}@keyframes spin{to{transform:rotate(360deg)}}@keyframes fadeIn{from{opacity:0;transform:translate(-50%,-8px)}to{opacity:1;transform:translate(-50%,0)}}@keyframes slideUp{from{transform:translateY(100%)}to{transform:translateY(0)}}@keyframes coachdot{0%,80%,100%{transform:translateY(0);opacity:.4}40%{transform:translateY(-4px);opacity:1}}@keyframes popIn{from{transform:scale(.96);opacity:0}to{transform:scale(1);opacity:1}}@media (prefers-reduced-motion:reduce){*{animation-duration:.001ms!important;transition-duration:.001ms!important}}"}</style>
 
-      {toast && <div style={{ position: "fixed", top: 20, left: "50%", transform: "translateX(-50%)", zIndex: 999, background: toast.type === "err" ? "#fef2f2" : "#f0fdf4", color: toast.type === "err" ? "#dc2626" : "#16a34a", border: "1px solid " + (toast.type === "err" ? "#fecaca" : "#bbf7d0"), borderRadius: 12, padding: "12px 24px", fontSize: 14, fontWeight: 600, animation: "fadeIn .2s ease", boxShadow: "0 4px 12px rgba(0,0,0,.1)", width: "max-content", maxWidth: "90%", textAlign: "center", textWrap: "balance" }}>{toast.msg}</div>}
+      {toast && <div style={{ position: "fixed", top: "calc(20px + env(safe-area-inset-top))", left: "50%", transform: "translateX(-50%)", zIndex: 999, background: toast.type === "err" ? "#fef2f2" : "#f0fdf4", color: toast.type === "err" ? "#dc2626" : "#16a34a", border: "1px solid " + (toast.type === "err" ? "#fecaca" : "#bbf7d0"), borderRadius: 12, padding: "12px 24px", fontSize: 14, fontWeight: 600, animation: "fadeIn .2s ease", boxShadow: "0 4px 12px rgba(0,0,0,.1)", width: "max-content", maxWidth: "90%", textAlign: "center", textWrap: "balance" }}>{toast.msg}</div>}
 
-      <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", background: "#fff", borderBottom: "1px solid " + BORDER, boxShadow: "0 1px 3px rgba(16,24,40,.04)", position: "sticky", top: 0, zIndex: 50 }}>
+      <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "calc(16px + env(safe-area-inset-top)) 20px 16px", background: "#fff", borderBottom: "1px solid " + BORDER, boxShadow: "0 1px 3px rgba(16,24,40,.04)", position: "sticky", top: 0, zIndex: 50 }}>
         <h1 style={{ fontSize: 20, fontWeight: 700, margin: 0 }}>Forward<span style={{ color: "#1a73e8" }}>Fitness</span></h1>
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           {!dbOk && <span style={{ fontSize: 11, color: "#dc2626", fontWeight: 600 }}>Offline</span>}
@@ -1726,7 +1725,7 @@ function Picker(props) {
 
   return (
     <div style={overlay}>
-      <div style={Object.assign({}, sheet, { maxHeight: "calc(var(--vv-h, 100dvh) - 32px)" })}>
+      <div style={sheet}>
         <div style={Object.assign({}, sheetHead, { flexShrink: 0 })}>
           <h2 style={{ fontSize: 18, fontWeight: 700, margin: 0 }}>{creating ? "New Exercise" : multi ? "Choose Exercises" : "Add Exercise"}</h2>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -1848,7 +1847,7 @@ function SplitBuilder(props) {
 
   return (
     <div style={overlay}>
-      <div style={Object.assign({}, sheet, { maxHeight: "calc(var(--vv-h, 100dvh) - 32px)" })}>
+      <div style={sheet}>
         <div style={Object.assign({}, sheetHead, { flexShrink: 0 })}>
           <h2 style={{ fontSize: 18, fontWeight: 700, margin: 0 }}>{editing ? "Edit Workout" : "New Workout"}</h2>
           <button onClick={props.onClose} style={xBtn}>✕</button>
@@ -1927,7 +1926,7 @@ function PlanLibrary(props) {
   }
   return (
     <div style={overlay}>
-      <div style={Object.assign({}, sheet, { maxHeight: "calc(var(--vv-h, 100dvh) - 32px)" })}>
+      <div style={sheet}>
         <div style={Object.assign({}, sheetHead, { flexShrink: 0 })}>
           <h2 style={{ fontSize: 18, fontWeight: 700, margin: 0 }}>Workout Plans</h2>
           <button onClick={props.onClose} style={xBtn}>✕</button>
@@ -1993,7 +1992,7 @@ function EditWorkoutModal(props) {
 
   return (
     <div style={overlay}>
-      <div style={Object.assign({}, sheet, { maxHeight: "calc(var(--vv-h, 100dvh) - 32px)" })}>
+      <div style={sheet}>
         <div style={sheetHead}>
           <h2 style={{ fontSize: 18, fontWeight: 700, margin: 0 }}>Edit Workout</h2>
           <button onClick={props.onClose} style={xBtn}>✕</button>
@@ -2754,7 +2753,7 @@ function CoachTab(props) {
   const botBubble = { background: "#fff", color: "#1a2332", border: "1px solid " + BORDER, borderBottomLeftRadius: 6, boxShadow: shadowSm };
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", height: "calc(100dvh - 196px - env(safe-area-inset-bottom))", minHeight: 380 }}>
+    <div style={{ display: "flex", flexDirection: "column", height: "calc(100dvh - 196px - env(safe-area-inset-top) - env(safe-area-inset-bottom))", minHeight: 380 }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12, flexShrink: 0 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <div style={{ width: 40, height: 40, borderRadius: "50%", background: "linear-gradient(135deg,#1a73e8,#0c47b7)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, boxShadow: shadowPrimary }}>
@@ -3206,7 +3205,7 @@ function WorkoutShareModal(props) {
   const bigLbl = cfg.volume && data.vol > 0 ? "LBS VOLUME" : (pctText ? "VS LAST TIME" : "TRAINED");
 
   function draw() {
-    const LOGO = "/train/icons/icon-192.png";
+    const LOGO = import.meta.env.BASE_URL + "icons/icon-192.png";
     function loadImg(src) { return new Promise((res) => { if (!src) { res(null); return; } const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = src; }); }
     return new Promise((resolve) => {
       const W = 1080, H = 1350, PAD = 90;
@@ -3215,7 +3214,7 @@ function WorkoutShareModal(props) {
       const g = ctx.createLinearGradient(0, 0, W, H);
       g.addColorStop(0, "#1a73e8"); g.addColorStop(1, "#0c3aa0");
       ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-      function text(str, x, y, size, weight, color, align) { ctx.fillStyle = color; ctx.textAlign = align || "left"; ctx.font = weight + " " + size + "px Inter, -apple-system, Segoe UI, Roboto, sans-serif"; ctx.fillText(str, x, y); }
+      function text(str, x, y, size, weight, color, align) { ctx.fillStyle = color; ctx.textAlign = align || "left"; ctx.font = weight + " " + size + "px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"; ctx.fillText(str, x, y); }
       function rrect(x, y, w, h, r) { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); }
       Promise.all([loadImg(LOGO), loadImg(profile.avatar)]).then(function (imgs) {
         const logo = imgs[0], avatar = imgs[1];
@@ -3252,23 +3251,19 @@ function WorkoutShareModal(props) {
     });
   }
   function toBlob(canvas) { return new Promise((res) => canvas.toBlob(res, "image/png")); }
-  function download(blob) { const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = "forward-fitness-" + data.date + ".png"; document.body.appendChild(a); a.click(); document.body.removeChild(a); setTimeout(() => URL.revokeObjectURL(url), 1000); }
+  const fileName = "forward-fitness-" + data.date + ".png";
 
   async function share() {
     if (working) return; setWorking(true);
     try {
-      const canvas = await draw(); const blob = await toBlob(canvas);
-      const file = new File([blob], "forward-fitness.png", { type: "image/png" });
       const txt = data.name + " done. " + data.sets + " sets" + (pctText ? ", " + pctText + " vs last time" : "") + ".";
-      if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        try { await navigator.share({ files: [file], title: "Forward Fitness", text: txt }); } catch (e) {}
-      } else { download(blob); props.flash("Image saved to your photos. Post it anywhere."); }
+      if (await shareImage(await toBlob(await draw()), fileName, txt) === "downloaded") props.flash("Image downloaded. Post it anywhere.");
     } catch (e) { props.flash("Could not build the image", "err"); }
     setWorking(false);
   }
   async function save() {
     if (working) return; setWorking(true);
-    try { const canvas = await draw(); const blob = await toBlob(canvas); download(blob); props.flash("Image saved"); }
+    try { if (await saveImage(await toBlob(await draw()), fileName) === "downloaded") props.flash("Image downloaded"); }
     catch (e) { props.flash("Could not build the image", "err"); }
     setWorking(false);
   }
@@ -3308,7 +3303,7 @@ function WorkoutShareModal(props) {
         <div style={{ flex: 1, overflowY: "auto", padding: "6px 2px" }}>
           <div style={{ borderRadius: 20, padding: 22, color: "#fff", background: "linear-gradient(135deg,#1a73e8,#0c3aa0)", boxShadow: shadowPrimary }}>
             <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
-              <img src="/train/icons/icon-192.png" alt="" style={{ width: 26, height: 26, borderRadius: 7, flexShrink: 0 }} />
+              <img src={import.meta.env.BASE_URL + "icons/icon-192.png"} alt="" style={{ width: 26, height: 26, borderRadius: 7, flexShrink: 0 }} />
               <div style={{ fontSize: 12, fontWeight: 800, letterSpacing: ".08em", opacity: 0.9 }}>FORWARD FITNESS</div>
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 12 }}>

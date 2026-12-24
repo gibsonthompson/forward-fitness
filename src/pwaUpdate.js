@@ -54,7 +54,7 @@ function showBanner() {
   bar.style.cssText = [
     'position:fixed', 'left:50%', 'transform:translateX(-50%)', 'top:max(12px,env(safe-area-inset-top))',
     'z-index:1000', 'display:flex', 'align-items:center', 'gap:10px', 'border:none', 'border-radius:999px',
-    'padding:11px 18px', 'background:#1a2332', 'color:#fff', 'font:600 14px Inter,-apple-system,sans-serif',
+    'padding:11px 18px', 'background:#1a2332', 'color:#fff', 'font:600 14px -apple-system,sans-serif',
     'box-shadow:0 8px 24px rgba(16,24,40,.25)', 'cursor:pointer', 'white-space:nowrap',
   ].join(';');
   bar.innerHTML = '<span style="width:8px;height:8px;border-radius:50%;background:#4ade80;display:inline-block"></span>New Version Ready, Tap to Update';
