@@ -1,38 +1,48 @@
 # Handoff: Where Work Stands
 
-Last updated: 2026-11-28 (after commit `e0deabf`).
+Last updated: 2026-12-24 (last commit `c511ccf`, plus the audit docs and AI limits pushed after it).
 
-Read this after `CLAUDE.md` and `docs/running-coach.md`. It records what has been built, how it fits together, the rules that must not break, what is waiting on Gibson, and what to do next. Update it at the end of every working session.
+Read this after `CLAUDE.md`, `docs/MASTER-CONTEXT.md` and `docs/AUDIT.md`. The master context wins if they disagree. It records what has been built, how it fits together, the rules that must not break, what is waiting on Gibson, and what to do next. Update it at the end of every working session.
 
 ---
 
 ## 1. Quick Status
 
+**Last session (December 24):** full audit, the Pro plan added (`docs/PRO-PLAN.md`), and AI usage limits built. The `iron_ai_usage` migration is live in Supabase. The code was pushed the same day.
+
 | Area | State |
 |---|---|
-| Running coach engine (`src/lib/running/`) | **Done.** Pure functions, cited, unit tested |
-| Running database tables | **Done.** Six `iron_run*` tables, RLS on, isolation verified |
-| Run tab UI (`src/screens/RunTab.jsx`) | **Done.** Setup, plan, logging, adaptation, history |
-| AI plan personalization (`api/run-plan.js`) | **Done**, tested with a mocked model only (no local API key) |
-| Strength days on the Train tab | **Done** |
-| Coach proposes run moves (Plan Change card) | **Done**, tested with a mocked model only |
-| Signup without email confirmation | **Done.** Supabase edge function `ff-signup` |
-| Website redesign (Goal 1) | **Paused.** Waiting on Gibson's photo picks and copy direction |
-| App journey audit (Goal 2) | **Not started** |
-| Split the rest of `App.jsx` | Partly done (ui helpers moved out). `App.jsx` is still ~3,240 lines |
-| Lifting progression engine | **Not started** (top item in `CLAUDE.md` section 4) |
+| Audit | **Done.** Next is round 1: rest timer, sets never done, lifting tests |
+| AI usage limits | **Built** (finding 4). Never run against the real AI |
+| Forward Fitness Pro | **Planned.** Don't build payments yet |
+| Running coach engine, tables, Run tab | **Done** |
+| AI plan personalization and coach run moves | Built, **never confirmed live** |
+| Lifting progression engine | **Live, no tests** |
+| Timer tab | **Live.** Don't redesign |
+| Rest timer | **Broken after any weight or rep edit** (finding 1) |
+| Saved sets | **Sets never done are counted** (finding 2) |
+| Friends | Live. **Security hole in the accept rule** (finding 3). No posts or friendships exist yet |
+| Signup without email confirmation | **Done.** Edge function `ff-signup` |
+| iOS project | **Not created** |
+| Website redesign | **Paused.** Waiting on photo picks and copy direction |
+| Split the rest of `App.jsx` | Partly done. Still 3,429 lines |
 
-Tests: `npm test` runs Vitest, 161 tests, all passing at `e0deabf`.
+Tests: `npm test` runs Vitest, 177 tests, all passing. None cover lifting.
 
 ---
 
 ## 2. Waiting On Gibson
 
-Do not act on these without his explicit answer.
+These need him. Don't act on the account items without his answer.
 
-1. **Stuck June account.** One real Forward Fitness user created 2026-06-10 was never email-confirmed (signup used to require it), so they can't sign in. Confirming it is harmless (the address is a synthetic `@callbirdai.com`), but changing a real user's auth record was blocked without an explicit request. Ask: confirm it?
-2. **Test account `fftestrun710176`.** Lives in production with sample runs and plan changes. Its password was in the session scratchpad (`run/cred.json`), which is temporary and may be gone. Ask: delete it, or keep it for website product screenshots?
-3. **Website photo picks and copy direction.** See section 7.
+1. **Anthropic spend limit.** Set a monthly limit in the Console.
+2. **Xcode 26.3,** after freeing up disk space. His Mac (M1, macOS 15.7.7) can run it as is.
+3. **Live AI test.** Create a running goal, look for "personalized" under Why Your Plan Changed, then ask the coach to move a run.
+4. **Stuck June account.** One user created 2026-06-10 was never email-confirmed, so they can't sign in. Confirm it?
+5. **Test account `fftestrun710176`.** Delete it, or keep it for product screenshots?
+6. **Website photo picks and copy direction.** See section 7.
+
+**Decided by default (Gibson can change any of these):** fix the audit in its suggested order. Tapping the check on a blank set still fills in the goal, but the number must be obvious and easy to change. The timer stays free, no ads at launch, $59.99 a year.
 
 ---
 
@@ -57,7 +67,7 @@ Principle from the spec: **the math is code, the model is the coach.** The model
 | `compact.js` | Compact plan format the AI edits (`toCompact`, `expandCompact`, `checkPlanShape`) |
 | `format.js` | Clock, pace and distance formatting, km/mi |
 
-Tests: `src/lib/running/__tests__/` (vdot, guardrails, coaching, personas, a 3,000-plan sweep, replan, compact) plus `tests/run-plan.test.js` and `tests/coach.test.js`.
+Tests: `src/lib/running/__tests__/` (vdot, guardrails, coaching, personas, a 3,000-plan sweep, replan, compact) plus `tests/run-plan.test.js`, `tests/coach.test.js` and `tests/ai-limits.test.js`.
 
 ### Services: `src/services/running.js`
 
@@ -65,7 +75,7 @@ Tests: `src/lib/running/__tests__/` (vdot, guardrails, coaching, personas, a 3,0
 
 ### UI
 
-- `src/screens/RunTab.jsx`: Run tab (between Train and Progress). Loading, error and empty states; setup steps goal, fitness, schedule, safety (PAR-Q with cardiac clearance gate), review; goal hero, today, week, paces, trends, recent runs, "Why Your Plan Changed"; sheets for session detail, log run, result, full plan.
+- `src/screens/RunTab.jsx`: Run tab (between Train and Timer). Loading, error and empty states; setup steps goal, fitness, schedule, safety (PAR-Q with cardiac clearance gate), review; goal hero, today, week, paces, trends, recent runs, "Why Your Plan Changed"; sheets for session detail, log run, result, full plan.
 - `src/screens/ProposalCard.jsx`: Plan Change card in Coach chat. Engine checks the move before Apply appears and again when applied.
 - `src/ui/theme.js`, `src/ui/confirm.jsx`, `src/ui/components.jsx`: shared styles, confirm dialog, `Segmented`, `Dropdown`, `LineChart`, `BarChart` (moved out of `App.jsx`).
 
@@ -74,11 +84,20 @@ Tests: `src/lib/running/__tests__/` (vdot, guardrails, coaching, personas, a 3,0
 - `api/run-plan.js`: called in the background after setup. Uses `@anthropic-ai/sdk`, `claude-sonnet-5-5`, beta streaming with `server-side-fallback-2026-07-01`. Strict tools `get_training_paces`, `predict_race_time`, `submit_plan`. Every submission goes through `expandCompact`, `validatePlan` and `checkPlanShape`; errors are fed back, up to 3 submissions, 50 s deadline (Vercel `maxDuration` 60). Applies only to an untouched version 1 plan, then sets version 2 and `phases.source = "ai"`.
 - `api/coach.js`: existing lifting coach, now also running-aware. When the client sends `runningPlan: true`, it adds the strict `propose_plan_change` tool and streams a `{t:"proposal", v:{summary, moves}}` NDJSON event. Still uses raw `fetch` (kept the existing style). `tool_choice` stays auto because forced tool choice isn't allowed on Sonnet 5.5.
 
+### AI limits
+
+- `server/aiLimits.js` has every limit and model price. `PLANS.early` applies to everyone now. `free` and `pro` are ready but unused.
+- `beginAi(req, feature)` in `server/aiUsage.js` checks the limit and reserves an estimated cost. `finish()` records the real one. New AI features must use both.
+- Days and months are UTC. If the check fails, the AI is refused.
+- To see real cost, run in Supabase: `select feature, count(*), avg(cost_usd), sum(cost_usd) from iron_ai_usage where status = 'done' group by feature;`
+- When changing models, add the price to `aiLimits.js`. Unlisted models are counted at a high price on purpose.
+
 ### Database (Supabase project `szdrpdjyordvqtkuuazh`, shared with other apps)
 
 Migrations in `supabase/migrations/`:
 - `20261128_iron_running_coach_tables.sql`: `iron_run_goals` (one active per user), `iron_run_plans` (one active per goal), `iron_run_plan_sessions`, `iron_runs`, `iron_fitness_estimates`, `iron_plan_changes`. RLS `own_rows` on all, `user_id` text = `auth.uid()::text`.
 - `20261128_iron_signup_attempts.sql`: rate-limit table, RLS on with no policies (service role only).
+- `20261224_iron_ai_usage.sql`: AI usage table, plus `iron_ai_begin` and `iron_ai_finish`. RLS on with no policies.
 
 ### Signup
 
@@ -103,28 +122,21 @@ Migrations in `supabase/migrations/`:
 
 ## 5. Known Gaps and Follow-Ups
 
-Ranked roughly by value.
+All known problems are in `docs/AUDIT.md`. Notes that don't fit there:
 
-1. **Live AI check.** The plan personalizer and coach proposals have only run against mocks. After the next deploy, create a goal on a real account and confirm "personalized" appears in "Why Your Plan Changed", and ask the coach to move a run.
-2. **AI personalization is lost on rebuild.** When adaptation rebuilds the remaining weeks with the deterministic builder, the AI's structure is replaced. Option: re-run personalization after a rebuild, or keep AI choices as builder hints.
-3. **Leaked-password protection is off** in Supabase Auth (security advisor). Project-wide setting, so check with Gibson since other apps share it.
-4. **`CLAUDE.md` is out of date on `iron_measurements`.** It says RLS is off; it is actually on. Fix the doc line, and review every `iron_*` policy as the security item asks.
-5. **`iron_meals`** is unused; decide whether to drop it.
-6. `api/coach.js` still uses raw `fetch`; consider moving it to the SDK like `run-plan.js`.
-7. ESLint isn't in the repo yet (it was only run from a temporary tools folder). Add it properly.
-8. Dev-only: 409s on `iron_public_profiles` from React StrictMode double effects. Harmless, pre-existing.
+1. The 4 running plans in the database were created before AI personalization was committed, so they don't show whether it works.
+2. Leaked-password protection is a project-wide Supabase setting shared with the other apps. Check with Gibson before changing it.
+3. Claude Code also loads `~/Downloads/CLAUDE.md`, which is about a different project (the VoiceAI Connect homepage). Ignore it here. Moving that file into its own project would stop the mix-up.
 
 ---
 
 ## 6. What To Do Next
 
-The order Gibson set: running is the main focus right now. Once he answers section 2:
+1. Audit round 1: finding 1 (rest timer), finding 2 (sets never done), and the lifting tests from finding 13. Write the tests first.
+2. Audit round 2: findings 3 and 7, plus the sign-in name message from finding 5.
+3. Audit round 3: finding 9, then `npx cap add ios` and the first TestFlight build (`docs/MASTER-CONTEXT.md` section 6).
 
-1. Run the live AI check (gap 1).
-2. **Goal 2, the app journey audit:** walk sign-up to first workout to first run at 390 px, screenshot each step, list friction ranked by impact, and propose fixes before making big changes.
-3. Finish the website (section 7) once photos and copy direction are picked.
-4. Lifting progression engine (double progression, exercise-aware increments, stalls), in `src/lib/` with tests.
-5. Keep splitting `App.jsx` (`data/`, `lib/`, `services/`, `screens/`), preserving behavior exactly.
+**To reproduce the bugs safely:** build the app, serve it on port 3107, and use Playwright with every Supabase request faked. Never test against live data.
 
 ---
 
@@ -138,7 +150,7 @@ Candidate Pexels photo IDs (re-download from pexels.com, then convert to WebP pl
 Open questions for Gibson:
 - Which photos.
 - Copy direction: option A, rewrite the site around current features (lifting progression **and** the new running coach), or option B, keep the current structure and tighten it.
-- Whether to keep the "No ads" claim, since in-app ads are planned (`CLAUDE.md` section 6).
+- The pricing wording has to change before Pro launches (`docs/PRO-PLAN.md`).
 
 The site also needs real app screenshots in device frames (the Run tab is a strong candidate now) and a check at 390, 768 and 1440 px with no console errors. Keep `onboarding.html` account creation working.
 
@@ -166,3 +178,8 @@ The site also needs real app screenshots in device frames (the Run tab is a stro
 | `e56e96c` | AI coach personalizes running plans, checked by the guardrails |
 | `4f26cf3` | Running plan strength days on the Train tab |
 | `e0deabf` | Coach can propose moving runs, checked by the engine |
+| `99e62c1` | Handoff doc |
+| `1a82495` | Scrolling fixes, workouts saved with just a name |
+| `35ee69e` | Coach: current hypertrophy research |
+| `360f3c3` | Active workout rework and progression engine |
+| `d6bafb9` to `c511ccf` | Timer tab |

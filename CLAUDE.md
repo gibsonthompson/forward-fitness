@@ -2,72 +2,29 @@
 
 This is the master context file for working on this repo. Claude Code reads it automatically at the start of every session. Read it fully before making changes.
 
+**Source of truth:** @docs/MASTER-CONTEXT.md. If this file disagrees with it, that file wins. If either disagrees with the code, the code wins and the doc should be fixed.
+
+Ranked list of known problems and fixes: [docs/AUDIT.md](docs/AUDIT.md). Read it before fixing bugs or starting a feature.
+
 Detailed specs, loaded with this file:
 - Running coach: @docs/running-coach.md
 - GPS run tracking and Apple Watch: @docs/run-tracking.md
+
+Pricing, subscriptions and ads: [docs/PRO-PLAN.md](docs/PRO-PLAN.md)
 
 Current status, open decisions and next steps: @docs/HANDOFF.md (update it at the end of every session)
 
 ---
 
-## 0. Current Status and Next Session Goal (updated Nov 28, 2026)
+## 0. Current Status And Next Goal (updated Dec 24, 2026)
 
-**Where things stand:**
-- **Apple Developer Program.** Gibson is enrolling himself in the browser.
-  - The one membership will cover Forward Fitness and his other apps (Screena and others).
-  - Don't spend session time on enrollment; it's handled.
-- **Capacitor.**
-  - Capacitor 8 is installed and `capacitor.config.ts` exists (appId `app.forwardfitness`, webDir `mobile`).
-  - `src/apiBase.js` already rewrites API calls for native.
-  - Check whether the `ios/` native project folder exists yet. If not, it needs `npx cap add ios`.
+- **The Apple Developer Program is approved.** The native phase can start.
+- **The full audit is done** (`docs/AUDIT.md`), and Gibson has seen it. **AI usage limits are built** and pushed.
+- **Next:** audit round 1 (rest timer, sets that were never done, lifting tests), round 2 (friend rule, sign out data), round 3 (iPhone blockers), then the first TestFlight build.
+- **There is no `ios/` folder yet.** Capacitor 8 is installed and `capacitor.config.ts` exists.
+- **Use Xcode 26.3.** It runs on Gibson's current macOS and meets Apple's upload rule.
 
-**The goal of the next session: get Forward Fitness running on a real iPhone through TestFlight.** It's a plain build of the current app, with no new native features yet. Walk Gibson through anything that has to happen in Xcode or App Store Connect, step by step, in plain language.
-
-### TestFlight checklist
-
-1. **Prerequisites.**
-   - Xcode 16 or newer installed from the Mac App Store, then opened once to install components.
-   - CocoaPods or Swift Package Manager working, whichever this Capacitor version uses.
-2. **Build the web layer for mobile.** `npm install`, then `npm run build:mobile` (base `/`, output `mobile/`).
-3. **Native project.**
-   - If `ios/` doesn't exist, run `npx cap add ios`.
-   - Then run `npx cap sync ios`, and open it with `npx cap open ios`.
-4. **Signing (in Xcode):**
-   - Select the App target, then Signing & Capabilities.
-   - Choose Gibson's team and keep "Automatically manage signing" on.
-   - Bundle ID `app.forwardfitness`.
-5. **App icon and launch screen.** Generate every size from one source icon (for example with `@capacitor/assets`). Use the existing brand mark.
-6. **Info.plist basics.**
-   - Display name "Forward Fitness".
-   - Set `ITSAppUsesNonExemptEncryption` to NO, since the app uses only standard HTTPS. This skips the export compliance question on every upload.
-   - Add usage descriptions only for permissions the app actually requests.
-     - Location is not needed until GPS run tracking.
-     - The share modal's nearby-place picker may request location. If it does, add a clear when-in-use description.
-7. **App Store Connect (in the browser).** Create the app record (name, bundle ID, SKU, primary language).
-8. **Version and build numbers.** Version 1.0.0, build 1. Increase the build number on every upload.
-9. **Archive and upload.**
-   - In Xcode, pick "Any iOS Device", then Product, then Archive.
-   - In the Organizer, Distribute App, then App Store Connect, then Upload.
-10. **TestFlight.**
-    - Once processing finishes, add Gibson as an internal tester.
-    - Install the TestFlight app on the iPhone and install the build.
-11. **Smoke test on the phone:**
-    - Sign in, start a workout, log sets, finish, view Progress.
-    - Ask the Coach something. This confirms `/api/coach` works through the native API rewrite.
-    - Add and see friends.
-    - Check safe areas (notch and home indicator), keyboard behavior, and pull-to-refresh or scroll bounce.
-    - Confirm offline logging still works.
-12. **Fix, bump the build number, re-upload.** Repeat until the plain app feels solid. Only then start native features, one per TestFlight round.
-
-### Before public App Store submission (not needed for TestFlight)
-
-- **In-app account deletion.** Apple requires apps that let users create accounts to also let them delete their account from inside the app. Profile needs a "Delete Account" flow that removes the user's data across all `iron_` tables and the auth user, via a secure server function.
-- **Privacy:**
-  - A privacy policy URL, for example https://forwardfitness.app/privacy (needs to be created).
-  - App Store privacy "nutrition label" answers.
-  - A privacy manifest if any included SDK requires one.
-- **Store listing:** screenshots at the required iPhone sizes, plus description, keywords and support URL.
-- **Sign-in review:** usernames map to synthetic emails behind the scenes. Make sure nothing in the UI exposes or depends on a real email in a way reviewers would flag. Provide a demo account in the review notes.
+The TestFlight steps and the public App Store requirements are in `docs/MASTER-CONTEXT.md` section 6.
 
 ---
 
@@ -82,7 +39,7 @@ Forward Fitness is a training app built around one idea: **progressive overload*
 3. Log each set fast (weight, reps, check it off). The rest timer starts on its own.
 4. See the proof: strength trends, weekly volume, personal records, streaks.
 
-**The second pillar (running, to be built):** a running coach that takes a goal like "run a 20-minute 5K", builds a personal training plan backed by real exercise science, and adjusts the plan after every run you log. See `docs/running-coach.md`.
+**The second pillar (running, live with runs logged by hand):** a running coach that takes a goal like "run a 20-minute 5K", builds a personal training plan backed by real exercise science, and adjusts the plan after every run you log. GPS tracking and AI routes are not built. See `docs/running-coach.md`.
 
 Every feature should help someone train consistently, beat last time, or see their progress. Social, sharing and chat support that loop. They are not the point.
 
@@ -101,7 +58,7 @@ Every feature should help someone train consistently, beat last time, or see the
 
 ### The destination is a native Apple product
 
-- **iPhone app** on the App Store, built from this codebase with Capacitor. An iOS shell already exists.
+- **iPhone app** on the App Store, built from this codebase with Capacitor. The config exists, but the iOS project hasn't been created.
 - **Apple Watch app** for logging sets and reps from the wrist, and later for tracking runs. This is the headline long-term feature.
 - **Lock-screen Live Activity:** a "workout in progress" card with the current exercise, the set, and a self-ticking rest timer.
 - **Apple Health:** save workouts and runs, and read runs recorded elsewhere.
@@ -109,31 +66,7 @@ Every feature should help someone train consistently, beat last time, or see the
 
 ### Order of work
 
-1. **Capacitor iOS build plus TestFlight (now).** Gibson is enrolling in the Apple Developer Program. See section 0 for the checklist. Test one native feature per TestFlight round on real devices.
-2. **Polish and restructure, alongside the TestFlight rounds.**
-   - Split `App.jsx` into modules.
-   - Build the lifting progression engine.
-   - Fix the security gaps.
-   - Apply the premium redesign to the app and site.
-3. **Running coach v1.**
-   - Manual run logging (distance, time, effort).
-   - Goal setup, plan generation, and adaptation after each run.
-4. **GPS run tracking (Strava-style), a top priority once TestFlight works.**
-   - Screen-off recording.
-   - Route map, distance, time, pace, splits, auto-pause.
-   - Apple Health import and export.
-   - Full spec in `docs/run-tracking.md`.
-5. **Live Activity.**
-   - Display via a Capacitor Live Activities plugin driven from the web layer.
-   - Interactive lock-screen buttons (log a set, add weight) need native App Intents.
-6. **Apple Watch.**
-   - First a companion that mirrors live run and lifting stats.
-   - Then a standalone watch app: its own GPS run recording, plus wrist set logging.
-   - Native SwiftUI. See `docs/run-tracking.md`.
-7. **Native sharing:**
-   - Save to Photos and the iOS share sheet (`@capacitor/share`).
-   - A dedicated Instagram Stories button (URL scheme).
-   - Snapchat via Snap Creative Kit.
+The full build order is in `docs/MASTER-CONTEXT.md` section 7. In short: fix the audit findings, first TestFlight build, photo sharing and friends feed, GPS run tracking, AI running routes, Live Activity, Apple Health and Apple Watch, public launch. One native feature per TestFlight round.
 
 **Native architecture rule:** the phone holds the single source of truth for the in-progress workout or run. The Watch and the Live Activity are synced views with quick inputs, not separate engines.
 
@@ -148,7 +81,7 @@ Every feature should help someone train consistently, beat last time, or see the
 
 ### Stack
 
-- **Frontend:** React 18 and Vite 5. Nearly the whole app lives in one file, `src/App.jsx` (about 3,400 lines).
+- **Frontend:** React 18 and Vite 5. Most of the app lives in one file, `src/App.jsx` (about 3,430 lines).
 - **Backend:**
   - Supabase: Postgres, Auth and row-level security.
   - Vercel serverless functions in `api/`.
@@ -158,25 +91,35 @@ Every feature should help someone train consistently, beat last time, or see the
 - **Native shell:** Capacitor 8.
   - Config is in `capacitor.config.ts`: appId `app.forwardfitness`, webDir `mobile`.
   - Scripts: `cap:sync`, `cap:open`.
-- **AI:** the Anthropic API, used by `api/coach.js`. It runs `claude-sonnet-5-5` with `claude-haiku-5-5` as a fallback, plus the server-side web search tool.
+- **AI:** the Anthropic API.
+  - `api/coach.js` runs `claude-sonnet-5-5` with `claude-haiku-5-5` as a fallback, plus the server-side web search tool.
+  - `api/run-plan.js` personalizes running plans with `claude-sonnet-5-5`.
 
 ### Repo map
 
 | Path | What it is |
 |---|---|
-| `src/App.jsx` | The entire app: data, logic, all screens |
+| `src/App.jsx` | Most screens, data and logic |
+| `src/screens/` | `RunTab.jsx`, `StopwatchTab.jsx`, `ProposalCard.jsx` |
+| `src/lib/progression.js`, `src/lib/lifting.js` | Lifting goals, targets and starting estimates. No tests yet |
+| `src/lib/running/` | Running engine. Pure functions with tests |
+| `src/services/` | Supabase calls for running, the Timer and signup |
+| `src/ui/` | Theme, shared components, confirm dialog |
+| `supabase/` | Migrations and the `ff-signup` edge function |
 | `src/main.jsx` | React entry |
 | `src/supabaseClient.js` | Supabase client (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`) |
 | `src/apiBase.js` | Rewrites `/api/*` to the live domain inside Capacitor |
 | `src/pwaBoot.js`, `src/pwaUpdate.js` | Service worker registration plus auto-update. Loaded as a separate entry so updates still arrive if the app crashes |
 | `public/sw.js`, `public/manifest.json` | PWA service worker and manifest |
 | `api/coach.js` | AI lifting coach. Verifies the Supabase token, streams NDJSON (`{t:"text"\|"search"\|"sources"\|"error", v}`), and can run web searches with cited sources |
+| `api/run-plan.js` | AI personalization of running plans, checked by the engine |
 | `api/config.js` | Gives the onboarding page the public Supabase URL and anon key |
+| `server/aiLimits.js`, `server/aiUsage.js` | Every AI limit and price, plus the check and record used by the API functions |
 | `site/` | Marketing site (`index.html`, `styles.css`, `script.js`) and signup (`onboarding.html`, `onboarding.js`) |
 | `vite.config.js` | Web vs mobile build switch, and a per-build ID stamped into `version.json` and `sw.js` |
 | `vercel.json` | Build command, plus cache headers: no-cache on `sw.js`, `version.json` and the app shell; immutable on hashed assets |
 
-### Screens (bottom tabs: Train, Progress, Coach, Profile)
+### Screens (bottom tabs: Train, Run, Timer, Progress, Coach, Profile)
 
 - **Sign-in (`AuthScreen`):**
   - Username plus password.
@@ -185,10 +128,10 @@ Every feature should help someone train consistently, beat last time, or see the
 - **Signup (`site/onboarding.html`):**
   - Asks for goal, experience and days per week.
   - Creates the account and drops the user into the app signed in.
-  - Answers are stored in `localStorage` as `ff-onboarding`.
+  - Answers are stored in `localStorage` as `ff-onboarding`, but the app never reads them (audit finding 17).
 - **Train (`WorkoutTab`):**
   - Weekly schedule (`WeekBoard`) with hold-and-drag reordering.
-  - Today's workout, where each `ExerciseCard` shows last session's sets and prefills them.
+  - Today's workout, where each `ExerciseCard` shows last session's sets, a goal to beat, and quick weight and rep buttons.
   - Set logging:
     - Swipe-to-delete set rows.
     - Warmup sets, which are excluded from all stats.
@@ -199,6 +142,8 @@ Every feature should help someone train consistently, beat last time, or see the
     - Split builder.
     - Preset plans (`PLANS`).
   - The in-progress workout is saved to `localStorage` (`ff-draft`) so it survives reloads.
+- **Run (`RunTab`):** goal setup, plan, manual run logging, plan changes with reasons. See `docs/running-coach.md`.
+- **Timer (`StopwatchTab`):** lap timer with saved history. Gibson was specific about it, so don't redesign it (`docs/MASTER-CONTEXT.md` section 4).
 - **Finish and share (`WorkoutShareModal`):**
   - A share card with toggles: duration, location, address, volume, top sets, weights.
   - Nearby place picker.
@@ -229,8 +174,13 @@ All Forward Fitness tables live in a Supabase project shared with other apps and
 | `iron_friendships` | `requester`, `addressee`, `status` (pending or accepted). Only the addressee can accept |
 | `iron_posts` | Post-workout posts: `summary` jsonb, `caption`, `workout_id`. Visible to the owner and accepted friends (via the `iron_is_friend()` security-definer function) |
 | `iron_post_likes` | Props on posts |
-| `iron_measurements` | Body measurements. **RLS is OFF.** Fix before launch |
-| `iron_meals` | Leftover from the removed Food tab. Unused |
+| `iron_run_goals`, `iron_run_plans`, `iron_run_plan_sessions`, `iron_runs`, `iron_fitness_estimates`, `iron_plan_changes` | Running |
+| `iron_stopwatch_sessions` | Timer history |
+| `iron_signup_attempts` | Signup rate limiting. Server only |
+| `iron_ai_usage` | AI requests with tokens and cost. Server only |
+| `iron_measurements`, `iron_meals` | Unused leftovers |
+
+Row level security is on for every `iron_` table. The accept rule on `iron_friendships` has a hole (audit finding 3).
 
 The exercise library is a hardcoded `EXERCISES` array (id, name, muscle group). Custom exercises are stored in `iron_profiles.settings`.
 
@@ -238,70 +188,11 @@ The exercise library is a hardcoded `EXERCISES` array (id, name, muscle group). 
 
 ## 4. Where It Can Be Improved
 
-Ranked by value.
+`docs/AUDIT.md` is the ranked list, with file and line, the fix, and the size of each job. Its fix order replaces the older list that was here.
 
-### 1. Build a real lifting progression engine (the core promise)
-
-The app shows and prefills last session's numbers, but nothing tells the user what to do next. The marketing site promises "add weight" vs "chase a rep", so build it properly:
-
-- **Double progression per exercise.**
-  - Each exercise has a rep range (for example 6 to 10).
-  - When every working set reaches the top of the range, recommend adding weight.
-  - Otherwise, recommend adding reps at the same weight.
-- **Exercise-aware increments.** Use smaller jumps for dumbbells and isolation lifts, larger for barbell compounds, and respect available plates.
-- **Effort.** Optionally capture reps in reserve or effort per set, and use it to hold or progress.
-- **Stalls.** After repeated stalls, suggest a reset or a variation.
-- **In the UI:** show the target clearly on every exercise, and celebrate beating last time.
-- **Tests:** put the logic in pure functions with unit tests.
-
-### 2. Break up `App.jsx`
-
-Split the 3,400-line file into:
-
-- `data/` for exercises and plans.
-- `lib/` for progression, e1RM, stats, streaks and dates.
-- `services/` for Supabase queries.
-- `components/` and `screens/`.
-
-Preserve behavior exactly. This is required before the running coach and native work, not optional.
-
-### 3. Security and data
-
-- Turn on RLS for `iron_measurements`.
-- Review every policy.
-- Decide whether to drop `iron_meals`.
-
-### 4. Tests and tooling
-
-- Add Vitest for `lib/`, especially progression, PRs, streaks and volume.
-- Add ESLint.
-- Consider TypeScript for new modules.
-
-### 5. Workout state model
-
-The in-progress workout lives only in `localStorage`. Before the Watch and Live Activity phase, make it an explicit, syncable object, for example `{ workoutId, exercises, currentExerciseIndex, currentSetIndex, restEndsAt }`.
-
-### 6. Premium redesign of the app
-
-Upgrade the whole app to feel like Apple. See section 5.
-
-### 7. Redo the marketing site
-
-- Better photography, better copy and a better overall design.
-- The current version uses Pexels photos of real people training, hotlinked from the Pexels CDN.
-- The next version should use higher-quality, consistent imagery and Apple-style product storytelling: large device shots of the real app and one idea per section.
-
-### 8. Offline and sync
-
-- Logging works offline today via the draft. Make sync conflicts explicit.
-- Queue writes when offline, and show sync status.
-
-### 9. Accessibility
-
-- Visible focus states.
-- Real button semantics.
-- Dynamic type friendliness.
-- Respect reduced motion. The site already does, so carry it everywhere.
+Two standing goals that aren't bugs:
+- **Split `App.jsx`** into `data/`, `lib/`, `services/`, `components/` and `screens/`, preserving behavior exactly. Do it as you touch each area.
+- **Make the in-progress workout a clean, syncable object** before Live Activity and Watch work, for example `{ workoutId, exercises, currentExerciseIndex, currentSetIndex, restEndsAt }`.
 
 ---
 
@@ -324,7 +215,7 @@ Upgrade the whole app to feel like Apple. See section 5.
 
 ### Standing rules (Gibson's, apply everywhere)
 
-- **Title Case** for headlines and titles. Never ALL CAPS.
+- **Title Case** for headlines and titles. Never ALL CAPS, except the "ACTIVE WORKOUT" heading, which Gibson asked for.
 - **Never use the em-dash character** in copy or UI. Use commas, periods or parentheses.
 - **No typographic orphans.** Use `text-wrap: balance` on headings and `text-wrap: pretty` on body text.
 - **Balanced grids:** never leave one item alone on a row. Use even counts, or span the leftover item full width on purpose.
@@ -337,12 +228,12 @@ Upgrade the whole app to feel like Apple. See section 5.
 
 ---
 
-## 6. Monetization (planned, not built)
+## 6. Forward Fitness Pro (planned, not built)
 
-- Ads inside the app, with a paid premium tier that removes them.
-- An honest in-app moment explaining why ads exist and that premium keeps the platform affordable for everyone.
-- Native subscriptions will likely go through RevenueCat (App Store billing).
-- The running coach is a natural premium feature. Decide when building it.
+[docs/PRO-PLAN.md](docs/PRO-PLAN.md) is the only source for pricing, subscriptions and ads. Read it before touching any of them. What has to change in the code is in `docs/AUDIT.md` section 7.
+
+- **Don't build payments** until Gibson says so.
+- **AI limits are built.** Every number is in `server/aiLimits.js`. Any new AI feature must call `beginAi()` from `server/aiUsage.js` before spending anything, and `finish()` after.
 
 ---
 
@@ -359,7 +250,8 @@ Upgrade the whole app to feel like Apple. See section 5.
 ## 8. How to Work With Gibson
 
 - **Repo:** github.com/gibsonthompson/forward-fitness. GitHub is the source of truth. Pull before you start and never build on a stale copy.
-- **Commits and pushes:** Gibson commits and pushes himself through VS Code's Source Control panel. Don't push on your own. When a change is ready, tell him it's ready and suggest a short commit message. Group each commit by one concern; don't mix unrelated changes.
+- **Commits and pushes:** Claude commits and pushes to `main` once the work is tested. Gibson asked for this on December 24, 2026. Don't hand him git commands. A push deploys to the live site, so run the tests and a build first, then check the live site after. One concern per commit.
+- **Questions:** don't ask about small product choices. Pick the sensible option and say what you picked.
 - **Database:** run database changes directly through Supabase migrations. Check what already exists first, then report what ran. Don't hand him SQL to run himself, and don't ask permission for routine repo or database work.
 - **Explanations:** keep them plain and short. Describe the outcome, not an implementation walkthrough.
 - **URLs:** write the full domain, for example https://forwardfitness.app/train/, never just `/train/`.
