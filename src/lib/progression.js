@@ -105,7 +105,7 @@ export function recommend(ex, workouts, target) {
 export function plannedSets(plan, lastSets, count) {
   const t = plan.target;
   const n = Math.max(1, count || t.sets);
-  const warm = (lastSets || []).filter((s) => s.warmup).map((s) => ({ weight: String(s.weight || ""), reps: String(s.reps || ""), warmup: true, done: false, note: "" }));
+  const warm = (lastSets || []).filter((s) => s.warmup).map((s) => ({ weight: String(s.weight || ""), reps: String(s.reps || ""), warmup: true, planned: true, done: false, note: "" }));
   const lastWork = workSetsOf(lastSets);
   const rows = [];
   for (let i = 0; i < n; i++) {

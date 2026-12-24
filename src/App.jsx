@@ -11,6 +11,8 @@ import { createAccount } from "./services/signup";
 import { defaultTarget, cleanTarget, targetLabel, estimateStartWeight, guessGroup, titleCase } from "./lib/lifting";
 import { installViewportVars } from "./ui/theme";
 import { recommend, plannedSets, workSetsOf } from "./lib/progression";
+import { workSets, bestSet, getLast, toggleSet, nextSet, cleanExercises } from "./lib/sets";
+import { restSecondsFrom, newRest, restLeft, adjustedRest, saveRest, loadRest } from "./lib/rest";
 
 installViewportVars();
 
@@ -166,7 +168,7 @@ function weekdayLabel(dateStr) {
 }
 function workoutGroups(w) {
   const seen = [];
-  for (const ex of w.exercises || []) { const e = findEx(ex.exerciseId); if (e && seen.indexOf(e.group) === -1) seen.push(e.group); }
+  for (const ex of w.exercises || []) { const e = workSets(ex.sets).length ? findEx(ex.exerciseId) : null; if (e && seen.indexOf(e.group) === -1) seen.push(e.group); }
   return seen;
 }
 // Total working volume (weight × reps, warm-ups excluded)
@@ -211,9 +213,8 @@ function buildShareSummary(cleaned, workouts, splits, activeSplitId, durationSec
   }
   const topLifts = (cleaned.exercises || []).map((ex) => {
     const dbEx = findEx(ex.exerciseId);
-    let best = 0, bestReps = 0;
-    for (const s of workSets(ex.sets)) { const wv = Number(s.weight) || 0; if (wv >= best) { best = wv; bestReps = Number(s.reps) || 0; } }
-    return { name: dbEx ? dbEx.name : ex.exerciseId, weight: best, reps: bestReps, sets: workSets(ex.sets).length };
+    const best = bestSet(ex.sets) || { weight: 0, reps: 0 };
+    return { name: dbEx ? dbEx.name : ex.exerciseId, weight: best.weight, reps: best.reps, sets: workSets(ex.sets).length };
   }).filter((l) => l.sets > 0).slice(0, 6);
   return { name, date: cleaned.date, groups, vol, sets, pct, topLifts, durationSec: durationSec || null };
 }
@@ -475,34 +476,6 @@ function e1rm(weight, reps) {
   return Math.round(w * (1 + r / 30));
 }
 
-// Working sets only (warmups excluded from logic)
-function workSets(sets) {
-  return (sets || []).filter((s) => !s.warmup);
-}
-
-// Most recent session for an exercise across all workouts (newest first scan)
-function getLast(workouts, exId) {
-  for (let i = workouts.length - 1; i >= 0; i--) {
-    const exList = workouts[i].exercises || [];
-    for (let j = 0; j < exList.length; j++) {
-      if (exList[j].exerciseId === exId) return { date: workouts[i].date, sets: exList[j].sets };
-    }
-  }
-  return null;
-}
-
-// Up to `limit` most recent sessions for an exercise, newest first
-function getRecentSessions(workouts, exId, limit) {
-  const out = [];
-  for (let i = workouts.length - 1; i >= 0 && out.length < limit; i--) {
-    const exList = workouts[i].exercises || [];
-    for (let j = 0; j < exList.length; j++) {
-      if (exList[j].exerciseId === exId) { out.push({ date: workouts[i].date, sets: exList[j].sets }); break; }
-    }
-  }
-  return out;
-}
-
 // Plate breakdown per side (assumes a standard 45lb bar)
 function platesPerSide(weight) {
   let perSide = (Number(weight) || 0) - BAR_WEIGHT;
@@ -620,38 +593,22 @@ function Main(props) {
   const [toast, setToast] = useState(null);
   const [dbOk, setDbOk] = useState(true);
   const [showSettings, setShowSettings] = useState(false);
-  const [rest, setRest] = useState({ running: false, secondsLeft: 0, total: 0 });
+  const [rest, setRest] = useState(() => loadRest(USER_ID, Date.now())); // { endsAt, total } while resting
 
   function flash(msg, type) {
     setToast({ msg, type: type || "ok" });
     setTimeout(() => setToast(null), 2500);
   }
 
-  // Rest timer ticking
-  useEffect(() => {
-    if (!rest.running) return;
-    const id = setInterval(() => {
-      setRest((r) => {
-        if (!r.running) return r;
-        if (r.secondsLeft <= 1) {
-          if (navigator.vibrate) navigator.vibrate([200, 80, 200]);
-          return { running: false, secondsLeft: 0, total: r.total };
-        }
-        return { running: true, secondsLeft: r.secondsLeft - 1, total: r.total };
-      });
-    }, 1000);
-    return () => clearInterval(id);
-  }, [rest.running]);
-
-  function startRest(seconds) { setRest({ running: true, secondsLeft: seconds, total: seconds }); }
-  function adjustRest(delta) {
-    setRest((r) => {
-      if (!r.running) return r;
-      const next = Math.max(0, r.secondsLeft + delta);
-      return { running: next > 0, secondsLeft: next, total: Math.max(r.total, next) };
-    });
+  useEffect(() => { saveRest(rest, USER_ID); }, [rest, USER_ID]);
+  function startRest(seconds) { setRest(newRest(seconds, Date.now())); }
+  function adjustRest(delta) { setRest((r) => adjustedRest(r, delta, Date.now())); }
+  function stopRest() { setRest(null); }
+  function restOver() {
+    if (navigator.vibrate) navigator.vibrate([200, 80, 200]);
+    setRest(null);
+    flash("Rest is over");
   }
-  function skipRest() { setRest({ running: false, secondsLeft: 0, total: 0 }); }
 
   // Load everything on mount
   useEffect(() => {
@@ -680,7 +637,7 @@ function Main(props) {
               weight: Number(s.weight) || Number(row.weight) || DEFAULT_WEIGHT,
               proteinTarget: s.proteinTarget != null ? Number(s.proteinTarget) : null,
               calorieTarget: s.calorieTarget != null ? Number(s.calorieTarget) : null,
-              restSeconds: Number(s.restSeconds) || 120,
+              restSeconds: restSecondsFrom(s.restSeconds),
               username: typeof s.username === "string" ? s.username : "",
               avatar: typeof s.avatar === "string" ? s.avatar : "",
               shareConfig: (s.shareConfig && typeof s.shareConfig === "object") ? s.shareConfig : { duration: true, location: false, volume: true, topSets: true, weights: true },
@@ -702,13 +659,13 @@ function Main(props) {
     })();
   }, [USER_ID]);
 
-  async function saveWorkout(workout) {
+  async function saveWorkout(workout, skipped) {
     try {
       const res = await supabase.from("iron_workouts").insert({ user_id: USER_ID, date: workout.date, exercises: workout.exercises }).select().single();
       if (res.error) throw res.error;
       setWorkouts((prev) => prev.concat([{ id: res.data.id, date: res.data.date, exercises: res.data.exercises }]));
       localStorage.removeItem("ff-draft");
-      flash("Workout saved!");
+      flash("Workout saved" + (skipped ? ". Left out " + skipped + (skipped === 1 ? " set" : " sets") + " you didn't do" : "!"));
       markRunnerStrengthDone(workout.date).catch(() => {}); // counts for the running plan's strength day
       return res.data.id || true;
     } catch (e) {
@@ -1004,12 +961,12 @@ function Main(props) {
   );
 
   return (
-    <div style={{ background: "#f5f7fa", minHeight: "100vh", maxWidth: 520, margin: "0 auto", paddingBottom: rest.running ? "calc(170px + env(safe-area-inset-bottom))" : "calc(96px + env(safe-area-inset-bottom))", fontFamily: "Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif", color: "#1a2332" }}>
+    <div style={{ background: "#f5f7fa", minHeight: "100vh", maxWidth: 520, margin: "0 auto", paddingBottom: rest ? "calc(170px + env(safe-area-inset-bottom))" : "calc(96px + env(safe-area-inset-bottom))", fontFamily: "Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif", color: "#1a2332" }}>
       <ConfirmHost />
       <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
       <style>{"*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html{overscroll-behavior-y:none}body{margin:0;background:#f5f7fa;font-family:Inter,-apple-system,sans-serif;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;overscroll-behavior-y:none}input,textarea{font-family:inherit;font-size:16px!important;transition:border-color .15s ease,box-shadow .15s ease}input:focus,textarea:focus{border-color:#1a73e8;box-shadow:0 0 0 3px rgba(26,115,232,.18)}input[type=number]{-moz-appearance:textfield}input::-webkit-outer-spin-button,input::-webkit-inner-spin-button{-webkit-appearance:none}button{font-family:inherit;-webkit-appearance:none;cursor:pointer;transition:transform .12s cubic-bezier(.22,1,.36,1),box-shadow .2s ease,opacity .2s ease,background .2s ease}button:active:not(:disabled){transform:scale(.97)}div[style*='overflow-y: auto']{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}@keyframes spin{to{transform:rotate(360deg)}}@keyframes fadeIn{from{opacity:0;transform:translate(-50%,-8px)}to{opacity:1;transform:translate(-50%,0)}}@keyframes slideUp{from{transform:translateY(100%)}to{transform:translateY(0)}}@keyframes coachdot{0%,80%,100%{transform:translateY(0);opacity:.4}40%{transform:translateY(-4px);opacity:1}}@keyframes popIn{from{transform:scale(.96);opacity:0}to{transform:scale(1);opacity:1}}@media (prefers-reduced-motion:reduce){*{animation-duration:.001ms!important;transition-duration:.001ms!important}}"}</style>
 
-      {toast && <div style={{ position: "fixed", top: 20, left: "50%", transform: "translateX(-50%)", zIndex: 999, background: toast.type === "err" ? "#fef2f2" : "#f0fdf4", color: toast.type === "err" ? "#dc2626" : "#16a34a", border: "1px solid " + (toast.type === "err" ? "#fecaca" : "#bbf7d0"), borderRadius: 12, padding: "12px 24px", fontSize: 14, fontWeight: 600, animation: "fadeIn .2s ease", boxShadow: "0 4px 12px rgba(0,0,0,.1)", maxWidth: "90%", textAlign: "center" }}>{toast.msg}</div>}
+      {toast && <div style={{ position: "fixed", top: 20, left: "50%", transform: "translateX(-50%)", zIndex: 999, background: toast.type === "err" ? "#fef2f2" : "#f0fdf4", color: toast.type === "err" ? "#dc2626" : "#16a34a", border: "1px solid " + (toast.type === "err" ? "#fecaca" : "#bbf7d0"), borderRadius: 12, padding: "12px 24px", fontSize: 14, fontWeight: 600, animation: "fadeIn .2s ease", boxShadow: "0 4px 12px rgba(0,0,0,.1)", width: "max-content", maxWidth: "90%", textAlign: "center", textWrap: "balance" }}>{toast.msg}</div>}
 
       <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", background: "#fff", borderBottom: "1px solid " + BORDER, boxShadow: "0 1px 3px rgba(16,24,40,.04)", position: "sticky", top: 0, zIndex: 50 }}>
         <h1 style={{ fontSize: 20, fontWeight: 700, margin: 0 }}>Forward<span style={{ color: "#1a73e8" }}>Fitness</span></h1>
@@ -1022,7 +979,7 @@ function Main(props) {
       </header>
 
       <div style={{ padding: "16px 20px" }}>
-        {tab === "workout" && <WorkoutTab workouts={workouts} onSave={saveWorkout} onUpdate={updateWorkout} onDelete={deleteWorkout} flash={flash} startRest={startRest} restSeconds={profile.restSeconds} onCreateExercise={addCustomExercise} splits={currentSplits} weekSchedule={profile.weekSchedule || []} onSaveSchedule={saveSchedule} onSyncSplit={syncSplitFromWorkout} profile={profile} onSaveProfile={updateProfile} onPost={createPost} />}
+        {tab === "workout" && <WorkoutTab workouts={workouts} onSave={saveWorkout} onUpdate={updateWorkout} onDelete={deleteWorkout} flash={flash} startRest={startRest} stopRest={stopRest} restSeconds={profile.restSeconds} onCreateExercise={addCustomExercise} splits={currentSplits} weekSchedule={profile.weekSchedule || []} onSaveSchedule={saveSchedule} onSyncSplit={syncSplitFromWorkout} profile={profile} onSaveProfile={updateProfile} onPost={createPost} />}
         {tab === "run" && <RunTab flash={flash} />}
         {tab === "timer" && <StopwatchTab flash={flash} />}
         {tab === "progress" && <ProgressTab workouts={workouts} weekSchedule={profile.weekSchedule || []} social={social} />}
@@ -1030,7 +987,7 @@ function Main(props) {
         {tab === "profile" && <ProfileTab profile={profile} workouts={workouts} weekSchedule={profile.weekSchedule || []} onSave={updateProfile} onSignOut={onSignOut} social={social} />}
       </div>
 
-      {rest.running && <RestBar rest={rest} onAdjust={adjustRest} onSkip={skipRest} />}
+      {rest && <RestBar rest={rest} onAdjust={adjustRest} onSkip={stopRest} onOver={restOver} />}
 
       <nav style={{ position: "fixed", bottom: 0, left: "50%", transform: "translateX(-50%)", width: "100%", maxWidth: 520, display: "flex", background: "rgba(255,255,255,.97)", backdropFilter: "saturate(1.6) blur(16px)", WebkitBackdropFilter: "saturate(1.6) blur(16px)", borderTop: "1px solid " + BORDER, boxShadow: "0 -2px 16px rgba(16,24,40,.06)", padding: "4px 0 max(6px,env(safe-area-inset-bottom))", zIndex: 100 }}>
         {[
@@ -1064,9 +1021,19 @@ function exCountLabel(split) {
 // ─── REST TIMER BAR ───
 function RestBar(props) {
   const r = props.rest;
-  const mm = String(Math.floor(r.secondsLeft / 60));
-  const ss = String(r.secondsLeft % 60).padStart(2, "0");
-  const pct = r.total > 0 ? (r.secondsLeft / r.total) * 100 : 0;
+  // Ticks here, not in Main, so the whole app doesn't redraw every second.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const tick = () => setNow(Date.now());
+    const id = setInterval(tick, 250);
+    document.addEventListener("visibilitychange", tick); // right the moment the phone is unlocked
+    return () => { clearInterval(id); document.removeEventListener("visibilitychange", tick); };
+  }, []);
+  const left = restLeft(r, now);
+  useEffect(() => { if (left <= 0) props.onOver(); }, [left]);
+  const mm = String(Math.floor(left / 60));
+  const ss = String(left % 60).padStart(2, "0");
+  const pct = r.total > 0 ? (left / r.total) * 100 : 0;
   return (
     <div style={{ position: "fixed", bottom: "calc(66px + max(6px, env(safe-area-inset-bottom)))", left: "50%", transform: "translateX(-50%)", width: "100%", maxWidth: 520, zIndex: 120, padding: "0 12px" }}>
       <div style={{ background: "#1a2332", borderRadius: 14, padding: "12px 14px", boxShadow: "0 6px 20px rgba(0,0,0,.25)", display: "flex", alignItems: "center", gap: 12 }}>
@@ -1090,7 +1057,7 @@ const restBtn = { background: "rgba(255,255,255,.1)", border: "1px solid rgba(25
 
 // ─── WORKOUT TAB ───
 function WorkoutTab(props) {
-  const { workouts, onSave, onUpdate, onDelete, flash, startRest, restSeconds, onCreateExercise, splits, weekSchedule, onSaveSchedule, onSyncSplit } = props;
+  const { workouts, onSave, onUpdate, onDelete, flash, startRest, stopRest, restSeconds, onCreateExercise, splits, weekSchedule, onSaveSchedule, onSyncSplit } = props;
 
   const [workout, setWorkout] = useState(() => {
     try { const d = localStorage.getItem("ff-draft"); return d ? JSON.parse(d) : { date: today(), exercises: [] }; }
@@ -1161,7 +1128,7 @@ function WorkoutTab(props) {
   }
 
   function updateSet(exIdx, setIdx, field, val) {
-    mutateExercise(exIdx, (ex) => ({ exerciseId: ex.exerciseId, sets: ex.sets.map((s, si) => (si === setIdx ? Object.assign({}, s, { [field]: val }) : s)) }));
+    mutateExercise(exIdx, (ex) => ({ exerciseId: ex.exerciseId, sets: ex.sets.map((s, si) => (si === setIdx ? Object.assign({}, s, { [field]: val, planned: false }, field === "reps" ? { filled: null } : null) : s)) }));
   }
   function toggleWarmup(exIdx, setIdx) {
     mutateExercise(exIdx, (ex) => ({ exerciseId: ex.exerciseId, sets: ex.sets.map((s, si) => (si === setIdx ? Object.assign({}, s, { warmup: !s.warmup }) : s)) }));
@@ -1187,28 +1154,14 @@ function WorkoutTab(props) {
     }) }));
   }
 
-  function toggleDone(exIdx, setIdx, fillReps) {
-    let becameDone = false;
-    setWorkout((w) => ({
-      date: w.date,
-      exercises: w.exercises.map((ex, ei) => {
-        if (ei !== exIdx) return ex;
-        return { exerciseId: ex.exerciseId, sets: ex.sets.map((s, si) => {
-          if (si !== setIdx) return s;
-          becameDone = !s.done;
-          const patch = { done: !s.done };
-          if (becameDone && (s.reps === "" || s.reps == null) && fillReps) patch.reps = String(fillReps);
-          return Object.assign({}, s, patch);
-        }) };
-      }),
-    }));
-    if (becameDone && restSeconds > 0) startRest(restSeconds);
+  function toggleDone(exIdx, setIdx, goal) {
+    // Decided from what's on screen, before the update. React may run the updater later.
+    const finishing = !workout.exercises[exIdx].sets[setIdx].done;
+    mutateExercise(exIdx, (ex) => ({ exerciseId: ex.exerciseId, sets: ex.sets.map((s, si) => (si === setIdx ? toggleSet(s, goal) : s)) }));
+    if (finishing && restSeconds > 0) startRest(restSeconds);
   }
   function addSet(exIdx) {
-    mutateExercise(exIdx, (ex) => {
-      const lastSet = ex.sets[ex.sets.length - 1] || { weight: "", reps: "", warmup: false };
-      return { exerciseId: ex.exerciseId, sets: ex.sets.concat([{ weight: lastSet.weight, reps: lastSet.reps, warmup: false, done: false, note: "" }]) };
-    });
+    mutateExercise(exIdx, (ex) => ({ exerciseId: ex.exerciseId, sets: ex.sets.concat([nextSet(ex.sets[ex.sets.length - 1])]) }));
   }
   function removeSet(exIdx, setIdx) {
     setWorkout((w) => ({
@@ -1233,40 +1186,24 @@ function WorkoutTab(props) {
     });
   }
 
-  function cleanExercises(exercises) {
-    return exercises.map((ex) => ({
-      exerciseId: ex.exerciseId,
-      sets: ex.sets.map((s) => {
-        const out = {
-          weight: Number(s.weight) || 0,
-          reps: Number(s.reps) || 0,
-          warmup: !!s.warmup,
-        };
-        if (s.note && String(s.note).trim()) out.note = String(s.note).trim();
-        return out;
-      }),
-    }));
-  }
-  function hasRealData(exercises) {
-    for (const ex of exercises) for (const s of ex.sets) if ((Number(s.reps) || 0) > 0) return true;
-    return false;
-  }
-
   async function finishWorkout() {
     if (saving) return;
     if (workout.exercises.length === 0) return;
-    if (!hasRealData(workout.exercises)) { flash("Log some reps first", "err"); return; }
+    const { exercises, skipped } = cleanExercises(workout.exercises);
+    if (!exercises.some((ex) => ex.sets.some((s) => s.reps > 0))) { flash("Log some reps first", "err"); return; }
     setSaving(true);
-    const cleaned = { date: workout.date, exercises: cleanExercises(workout.exercises) };
-    const ok = await onSave(cleaned);
+    const cleaned = { date: workout.date, exercises };
+    const ok = await onSave(cleaned, skipped);
     setSaving(false);
     if (!ok) return;
+    stopRest();
 
     if (activeSplitId && onSyncSplit) {
       const split = splits.find((s) => s.id === activeSplitId);
       if (split) {
         const seen = [];
-        for (const ex of cleaned.exercises) { if (seen.indexOf(ex.exerciseId) === -1) seen.push(ex.exerciseId); }
+        // From the screen, not the saved copy: skipping an exercise today doesn't remove it from the plan.
+        for (const ex of workout.exercises) { if (seen.indexOf(ex.exerciseId) === -1) seen.push(ex.exerciseId); }
         const cur = split.exercises || [];
         const changed = cur.length !== seen.length || cur.some((id, i) => id !== seen[i]);
         if (changed) {
@@ -1292,6 +1229,7 @@ function WorkoutTab(props) {
       if (!yes) return;
     }
     localStorage.removeItem("ff-draft");
+    stopRest();
     setActiveSplitId(null);
     setStartedAt(null);
     setWorkout({ date: today(), exercises: [] });
@@ -1565,6 +1503,8 @@ function ExerciseCard(props) {
 
       {ex.sets.map((s, si) => {
         const goal = s.warmup ? null : (s.goal || (plan && plan.repGoal) || (target && target.repLow) || null);
+        // A tick with no reps typed logs the goal. Show that on the latest one, with a quick way to fix it.
+        const guessed = live && s.done && s.filled && !ex.sets.slice(si + 1).some((x) => x.done);
         const current = live && !s.done && !s.warmup && si === ex.sets.findIndex((x) => !x.done && !x.warmup);
         return (
         <div key={si}>
@@ -1581,6 +1521,15 @@ function ExerciseCard(props) {
           onOpenNote={() => setNoteOpen(si)}
           onCloseNote={() => setNoteOpen(null)}
         />
+        {guessed && onBumpReps && (
+          <div style={{ display: "grid", gridTemplateColumns: "1.5fr 1fr", gap: 8, alignItems: "center", margin: "4px 0 10px" }}>
+            <span style={{ fontSize: 13, fontWeight: 600, color: "#15803d", paddingLeft: 4 }}>{Number(s.reps) === 1 ? "Logged 1 rep" : "Logged " + (Number(s.reps) || 0) + " reps"}. Not right?</span>
+            <div style={quickGroup}>
+              <button onClick={() => onBumpReps(si, -1, goal)} aria-label={"set " + (si + 1) + ", one less rep"} style={quickBtn}>−1</button>
+              <button onClick={() => onBumpReps(si, 1, goal)} aria-label={"set " + (si + 1) + ", one more rep"} style={quickBtn}>+1</button>
+            </div>
+          </div>
+        )}
         {current && onBumpWeight && (
           <div style={{ display: "grid", gridTemplateColumns: "1.5fr 1fr", gap: 8, margin: "4px 0 10px" }}>
             <div style={quickGroup}>
@@ -2511,7 +2460,7 @@ function FriendsSheet(props) {
 function SettingsSheet(props) {
   const p = props.profile;
   const [weight, setWeight] = useState(String(p.weight || ""));
-  const [rest, setRest] = useState(String(p.restSeconds || 120));
+  const [rest, setRest] = useState(String(restSecondsFrom(p.restSeconds)));
   const [building, setBuilding] = useState(false);
   const [planLib, setPlanLib] = useState(false);
   const [editingSplit, setEditingSplit] = useState(null);
@@ -2526,7 +2475,7 @@ function SettingsSheet(props) {
   function save() {
     props.onSave({
       weight: Number(weight) || DEFAULT_WEIGHT,
-      restSeconds: Number(rest) || 0,
+      restSeconds: restSecondsFrom(rest),
     });
   }
 
