@@ -58,7 +58,7 @@ Sharing and friends support those two. The destination is a premium iPhone app w
 | AI coach chat | Live on the web. The API now allows the native app, untested on a device |
 | Friends, feed, Props | Live, basic. **Friend rule has a security hole** (audit finding 3). No posts or friendships exist yet |
 | Share card | Live, basic |
-| iOS project (`ios/` folder) | **Created December 24, never compiled** |
+| iOS project (`ios/` folder) | **Compiles** with Xcode 26.3. Not signed or uploaded yet |
 | GPS run tracking | **Not built.** Spec only |
 | AI running routes | **Not built.** New |
 | Live Activity, Apple Health, Apple Watch | **Not built** |

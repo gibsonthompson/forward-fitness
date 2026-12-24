@@ -23,9 +23,9 @@ Current status, open decisions and next steps: @docs/HANDOFF.md (update it at th
 - **Audit round 1 is done:** rest timer, sets that were never done, lifting tests.
 - **Round 2:** sign-out data and sign-in name are done. The friend rule fix is written but not applied (`docs/HANDOFF.md` section 6).
 - **Round 3 (iPhone blockers) is built**, but never run on a device.
-- **Next:** apply the friend rule fix, then the first TestFlight build once Xcode is installed.
+- **Next:** apply the friend rule fix (`docs/HANDOFF.md` section 6), then sign and upload the first TestFlight build.
 - **The `ios/` folder exists** (Swift packages, iPhone only, portrait, 1.0.0 build 1). Run `npm run cap:sync` after every change to the app, before building in Xcode.
-- **Use Xcode 26.3.** It runs on Gibson's current macOS and meets Apple's upload rule.
+- **Xcode 26.3 is installed** at `~/Downloads/Xcode.app`, not in Applications. The app compiles for iPhone (December 24).
 
 The TestFlight steps and the public App Store requirements are in `docs/MASTER-CONTEXT.md` section 6.
 
@@ -61,7 +61,7 @@ Every feature should help someone train consistently, beat last time, or see the
 
 ### The destination is a native Apple product
 
-- **iPhone app** on the App Store, built from this codebase with Capacitor. The iOS project is in `ios/`. It has never been compiled.
+- **iPhone app** on the App Store, built from this codebase with Capacitor. The iOS project is in `ios/` and compiles.
 - **Apple Watch app** for logging sets and reps from the wrist, and later for tracking runs. This is the headline long-term feature.
 - **Lock-screen Live Activity:** a "workout in progress" card with the current exercise, the set, and a self-ticking rest timer.
 - **Apple Health:** save workouts and runs, and read runs recorded elsewhere.
