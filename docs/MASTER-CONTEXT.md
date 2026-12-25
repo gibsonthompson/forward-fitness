@@ -58,7 +58,7 @@ Sharing and friends support those two. The destination is a premium iPhone app w
 | AI coach chat | Live on the web. The API now allows the native app, untested on a device |
 | Friends, feed, Props | Live, basic. Friend rule fixed December 25. No posts or friendships exist yet |
 | Share card | Live, basic |
-| iOS project (`ios/` folder) | **Compiles** with Xcode 26.3. Not signed or uploaded yet |
+| iOS project (`ios/` folder) | **Built and signed.** Not uploaded yet |
 | GPS run tracking | **Not built.** Spec only |
 | AI running routes | **Not built.** New |
 | Live Activity, Apple Health, Apple Watch | **Not built** |
@@ -347,7 +347,7 @@ Route suggestions can be tested on the web before GPS recording is finished.
 
 ## 12. Waiting On Gibson
 
-1. Install Xcode 27.3 from the App Store and sign in to it with his developer account.
+1. Create the app record in App Store Connect (bundle ID `app.forwardfitness`).
 2. App Store Connect opened and agreements accepted.
 3. A live test of the AI coach: create a running goal, look for "personalized" under Why Your Plan Changed, then ask the coach to move a run.
 4. A free Meta app ID, when the Instagram Story button is built.

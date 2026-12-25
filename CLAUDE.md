@@ -18,14 +18,14 @@ Current status, open decisions and next steps: @docs/HANDOFF.md (update it at th
 
 ## 0. Current Status And Next Goal (updated Dec 24, 2026)
 
-- **The Apple Developer Program is approved.** The native phase can start.
+- **The Apple Developer Program is active** (paid December 25) under Rocket Solutions LLC, team `26PM95Y7F2`. Never sign with a "Personal Team".
 - **The full audit is done** (`docs/AUDIT.md`), and Gibson has seen it. **AI usage limits are built** and pushed.
 - **Audit round 1 is done:** rest timer, sets that were never done, lifting tests.
 - **Audit round 2 is done:** friend rule (applied December 25), sign-out data, sign-in name.
 - **Round 3 (iPhone blockers) is built**, but never run on a device.
-- **Next:** sign and upload the first TestFlight build.
+- **Next:** create the app in App Store Connect, then run `ios/release/upload.sh` for the first TestFlight build. Signing already works.
 - **The `ios/` folder exists** (Swift packages, iPhone only, portrait, 1.0.0 build 1). Run `npm run cap:sync` after every change to the app, before building in Xcode.
-- **The Mac is on macOS 27.3.1 (December 25).** Use Xcode 27.3 from the App Store. The old Xcode 26.3 in `~/Downloads/Xcode.app` compiled the app on December 24 but isn't supported on macOS 27.
+- **The Mac is on macOS 27.3.1 with Xcode 27.3** in Applications. Don't run the iPhone simulator, it overloads this Mac.
 
 The TestFlight steps and the public App Store requirements are in `docs/MASTER-CONTEXT.md` section 6.
 

@@ -23,7 +23,7 @@ Read this after `CLAUDE.md`, `docs/MASTER-CONTEXT.md` and `docs/AUDIT.md`. The m
 | Saved sets | **Fixed.** Old rows with 0 reps stay in the database and are ignored by every stat |
 | Friends | Live. Accept rule fixed December 25. No posts or friendships exist yet |
 | Signup without email confirmation | **Done.** Edge function `ff-signup` |
-| iOS project | **Created, compiled with Xcode 26.3.** The Mac is now on macOS 27.3.1, so it needs Xcode 27.3 from the App Store. Not rebuilt with it yet. Icon source is `assets/icon.svg` |
+| iOS project | **Built and signed** with Xcode 27.3, team `26PM95Y7F2` (Rocket Solutions LLC). Not uploaded: it needs an app record in App Store Connect. Upload with `ios/release/upload.sh`. Icon source is `assets/icon.svg` |
 | Website redesign | **Paused.** Waiting on photo picks and copy direction |
 | Split the rest of `App.jsx` | Partly done. Still 3,429 lines |
 
@@ -36,7 +36,7 @@ Tests: `npm test` runs Vitest, 223 tests, all passing. Streaks, records and the 
 These need him. Don't act on the account items without his answer.
 
 1. **Anthropic spend limit.** Set a monthly limit in the Console.
-2. **Xcode 27.3** from the App Store, then sign in to it with his developer account.
+2. **App Store Connect:** accept agreements and create the app record for `app.forwardfitness`.
 3. **Live AI test.** Create a running goal, look for "personalized" under Why Your Plan Changed, then ask the coach to move a run.
 4. **Stuck June account.** One user created 2026-06-10 was never email-confirmed, so they can't sign in. Confirm it?
 5. **Test account `fftestrun710176`.** Delete it, or keep it for product screenshots?
