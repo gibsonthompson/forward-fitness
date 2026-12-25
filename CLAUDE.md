@@ -22,8 +22,9 @@ Current status, open decisions and next steps: @docs/HANDOFF.md (update it at th
 - **The full audit is done** (`docs/AUDIT.md`), and Gibson has seen it. **AI usage limits are built** and pushed.
 - **Audit round 1 is done:** rest timer, sets that were never done, lifting tests.
 - **Audit round 2 is done:** friend rule (applied December 25), sign-out data, sign-in name.
-- **Round 3 (iPhone blockers) is built**, but never run on a device.
-- **Next:** create the app in App Store Connect, then run `ios/release/upload.sh` for the first TestFlight build. Signing already works.
+- **Round 3 (iPhone blockers) is built** and in the first TestFlight build. Not yet tried on a device.
+- **1.0.0 build 1 was uploaded to TestFlight on December 25.** App Store Connect listing exists. Raise `CURRENT_PROJECT_VERSION`, then run `ios/release/upload.sh` for the next one.
+- **Next:** Gibson tests on his iPhone, then fix what he finds.
 - **The `ios/` folder exists** (Swift packages, iPhone only, portrait, 1.0.0 build 1). Run `npm run cap:sync` after every change to the app, before building in Xcode.
 - **The Mac is on macOS 27.3.1 with Xcode 27.3** in Applications. Don't run the iPhone simulator, it overloads this Mac.
 

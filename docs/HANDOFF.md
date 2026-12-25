@@ -23,7 +23,7 @@ Read this after `CLAUDE.md`, `docs/MASTER-CONTEXT.md` and `docs/AUDIT.md`. The m
 | Saved sets | **Fixed.** Old rows with 0 reps stay in the database and are ignored by every stat |
 | Friends | Live. Accept rule fixed December 25. No posts or friendships exist yet |
 | Signup without email confirmation | **Done.** Edge function `ff-signup` |
-| iOS project | **Built and signed** with Xcode 27.3, team `26PM95Y7F2` (Rocket Solutions LLC). Not uploaded: it needs an app record in App Store Connect. Upload with `ios/release/upload.sh`. Icon source is `assets/icon.svg` |
+| iOS project | **1.0.0 build 1 uploaded to TestFlight December 25.** Signed by Rocket Solutions LLC, team `26PM95Y7F2`. Next upload: raise the build number, run `ios/release/upload.sh`. An app named exactly "Forward Fitness" (Sutra Fitness, Inc.) is already on the App Store, so the listing needs another name and Gibson should get trademark advice before launch |
 | Website redesign | **Paused.** Waiting on photo picks and copy direction |
 | Split the rest of `App.jsx` | Partly done. Still 3,429 lines |
 
@@ -36,7 +36,7 @@ Tests: `npm test` runs Vitest, 223 tests, all passing. Streaks, records and the 
 These need him. Don't act on the account items without his answer.
 
 1. **Anthropic spend limit.** Set a monthly limit in the Console.
-2. **App Store Connect:** accept agreements and create the app record for `app.forwardfitness`.
+2. **TestFlight:** add himself as an internal tester, install, and test.
 3. **Live AI test.** Create a running goal, look for "personalized" under Why Your Plan Changed, then ask the coach to move a run.
 4. **Stuck June account.** One user created 2026-06-10 was never email-confirmed, so they can't sign in. Confirm it?
 5. **Test account `fftestrun710176`.** Delete it, or keep it for product screenshots?
@@ -134,7 +134,7 @@ All known problems are in `docs/AUDIT.md`. Notes that don't fit there:
 
 1. Done: audit round 1.
 2. Done: audit round 2. For database work use the `supabase-forward` MCP server, which has no confirmation box.
-3. Audit round 3 is built (finding 9). Next is the first TestFlight build, from step 3 in `docs/MASTER-CONTEXT.md` section 6. Check on the phone: Share and Save Image, profile photo from the camera, nearby places, notch and home bar spacing.
+3. First TestFlight build is uploaded. Waiting on his phone test: sign in, a full workout, rest timer with the phone locked, Coach, Share and Save Image, profile photo from the camera, nearby places, keyboard, notch and home bar.
 
 **To reproduce the bugs safely:** build the app, serve it on port 3107, and use Playwright with every Supabase request faked. Never test against live data.
 
