@@ -56,7 +56,7 @@ Sharing and friends support those two. The destination is a premium iPhone app w
 | Running coach engine and plans | Live, tested |
 | AI personalization of running plans | Built, **unproven in production** |
 | AI coach chat | Live on the web. The API now allows the native app, untested on a device |
-| Friends, feed, Props | Live, basic. **Friend rule has a security hole** (audit finding 3). No posts or friendships exist yet |
+| Friends, feed, Props | Live, basic. Friend rule fixed December 25. No posts or friendships exist yet |
 | Share card | Live, basic |
 | iOS project (`ios/` folder) | **Compiles** with Xcode 26.3. Not signed or uploaded yet |
 | GPS run tracking | **Not built.** Spec only |
@@ -169,8 +169,8 @@ All ten numbered items and all the smaller gaps were confirmed on December 24. `
 
 ### Setup rules
 - **Uploads require Xcode 26 or newer.**
-- **Use Xcode 26.3 for the first build.** It runs on macOS 15.6 or newer and meets the upload rule. Xcode 26.4 to 26.6 need macOS 26.2 or newer. Xcode 27 needs macOS 26.6 or newer.
-- **Gibson's Mac (checked December 24):** M1, macOS 15.7.7, Node 22.20, 26 GB free, Xcode not installed. No macOS update needed for the first build, but free up disk space first.
+- **Use Xcode 27.3** (App Store, needs macOS 26.6 or newer). Xcode 26 isn't supported on macOS 27.
+- **Gibson's Mac (checked December 25):** M1, macOS 27.3.1, Node 22.20, 54 GB free.
 - Secondary sources say uploads will need the iOS 27 SDK from April 2027. That would force a macOS update by then.
 - **Stay on Capacitor 8.5** for the first build. It includes the iOS change Xcode 27 needs. Capacitor 9 is out, but it requires Xcode 27, Node 24 and iOS 16. Don't upgrade in the middle of the first TestFlight push.
 
@@ -347,7 +347,7 @@ Route suggestions can be tested on the web before GPS recording is finished.
 
 ## 12. Waiting On Gibson
 
-1. Free up disk space, then install Xcode 26.3. His Mac is ready for it as is.
+1. Install Xcode 27.3 from the App Store and sign in to it with his developer account.
 2. App Store Connect opened and agreements accepted.
 3. A live test of the AI coach: create a running goal, look for "personalized" under Why Your Plan Changed, then ask the coach to move a run.
 4. A free Meta app ID, when the Instagram Story button is built.

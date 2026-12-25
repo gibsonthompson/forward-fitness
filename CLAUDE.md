@@ -21,11 +21,11 @@ Current status, open decisions and next steps: @docs/HANDOFF.md (update it at th
 - **The Apple Developer Program is approved.** The native phase can start.
 - **The full audit is done** (`docs/AUDIT.md`), and Gibson has seen it. **AI usage limits are built** and pushed.
 - **Audit round 1 is done:** rest timer, sets that were never done, lifting tests.
-- **Round 2:** sign-out data and sign-in name are done. The friend rule fix is written but not applied (`docs/HANDOFF.md` section 6).
+- **Audit round 2 is done:** friend rule (applied December 25), sign-out data, sign-in name.
 - **Round 3 (iPhone blockers) is built**, but never run on a device.
-- **Next:** apply the friend rule fix (`docs/HANDOFF.md` section 6), then sign and upload the first TestFlight build.
+- **Next:** sign and upload the first TestFlight build.
 - **The `ios/` folder exists** (Swift packages, iPhone only, portrait, 1.0.0 build 1). Run `npm run cap:sync` after every change to the app, before building in Xcode.
-- **Xcode 26.3 is installed** at `~/Downloads/Xcode.app`, not in Applications. The app compiles for iPhone (December 24).
+- **The Mac is on macOS 27.3.1 (December 25).** Use Xcode 27.3 from the App Store. The old Xcode 26.3 in `~/Downloads/Xcode.app` compiled the app on December 24 but isn't supported on macOS 27.
 
 The TestFlight steps and the public App Store requirements are in `docs/MASTER-CONTEXT.md` section 6.
 
@@ -184,7 +184,7 @@ All Forward Fitness tables live in a Supabase project shared with other apps and
 | `iron_ai_usage` | AI requests with tokens and cost. Server only |
 | `iron_measurements`, `iron_meals` | Unused leftovers |
 
-Row level security is on for every `iron_` table. The accept rule on `iron_friendships` has a hole (audit finding 3).
+Row level security is on for every `iron_` table. On `iron_friendships`, only `status` and `accepted_at` can be updated, and only by the person the request was sent to.
 
 The exercise library is a hardcoded `EXERCISES` array (id, name, muscle group). Custom exercises are stored in `iron_profiles.settings`.
 

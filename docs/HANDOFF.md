@@ -1,6 +1,6 @@
 # Handoff: Where Work Stands
 
-Last updated: 2026-12-24 (last commit `c511ccf`, plus the audit docs and AI limits pushed after it).
+Last updated: 2026-12-25.
 
 Read this after `CLAUDE.md`, `docs/MASTER-CONTEXT.md` and `docs/AUDIT.md`. The master context wins if they disagree. It records what has been built, how it fits together, the rules that must not break, what is waiting on Gibson, and what to do next. Update it at the end of every working session.
 
@@ -12,7 +12,7 @@ Read this after `CLAUDE.md`, `docs/MASTER-CONTEXT.md` and `docs/AUDIT.md`. The m
 
 | Area | State |
 |---|---|
-| Audit | **Done.** Round 1 is fixed (findings 1, 2 and most of 13). Round 2: findings 7 and the message part of 5 are done. Finding 3 has a migration written but **not applied** |
+| Audit | **Rounds 1 to 3 done** (findings 1, 2, 3, 7, 9, most of 13 and the message part of 5). Round 3 has never run on a device |
 | AI usage limits | **Built** (finding 4). Never run against the real AI |
 | Forward Fitness Pro | **Planned.** Don't build payments yet |
 | Running coach engine, tables, Run tab | **Done** |
@@ -21,9 +21,9 @@ Read this after `CLAUDE.md`, `docs/MASTER-CONTEXT.md` and `docs/AUDIT.md`. The m
 | Timer tab | **Live.** Don't redesign |
 | Rest timer | **Fixed.** Not yet tried on a real iPhone |
 | Saved sets | **Fixed.** Old rows with 0 reps stay in the database and are ignored by every stat |
-| Friends | Live. **Security hole in the accept rule** (finding 3). No posts or friendships exist yet |
+| Friends | Live. Accept rule fixed December 25. No posts or friendships exist yet |
 | Signup without email confirmation | **Done.** Edge function `ff-signup` |
-| iOS project | **Created.** Xcode 26.3 is at `~/Downloads/Xcode.app`: set `DEVELOPER_DIR` to its `Contents/Developer`. Icon source is `assets/icon.svg` |
+| iOS project | **Created, compiled with Xcode 26.3.** The Mac is now on macOS 27.3.1, so it needs Xcode 27.3 from the App Store. Not rebuilt with it yet. Icon source is `assets/icon.svg` |
 | Website redesign | **Paused.** Waiting on photo picks and copy direction |
 | Split the rest of `App.jsx` | Partly done. Still 3,429 lines |
 
@@ -36,7 +36,7 @@ Tests: `npm test` runs Vitest, 223 tests, all passing. Streaks, records and the 
 These need him. Don't act on the account items without his answer.
 
 1. **Anthropic spend limit.** Set a monthly limit in the Console.
-2. **Xcode 26.3,** after freeing up disk space. His Mac (M1, macOS 15.7.7) can run it as is.
+2. **Xcode 27.3** from the App Store, then sign in to it with his developer account.
 3. **Live AI test.** Create a running goal, look for "personalized" under Why Your Plan Changed, then ask the coach to move a run.
 4. **Stuck June account.** One user created 2026-06-10 was never email-confirmed, so they can't sign in. Confirm it?
 5. **Test account `fftestrun710176`.** Delete it, or keep it for product screenshots?
@@ -133,7 +133,7 @@ All known problems are in `docs/AUDIT.md`. Notes that don't fit there:
 ## 6. What To Do Next
 
 1. Done: audit round 1.
-2. Audit round 2, finding 3: run `supabase/tests/friends-rules.sql` (it undoes itself; every line should say PASS), then apply `20261224_iron_friends_rules.sql`. Use the `supabase-forward` MCP server, signed in on December 24. It only shows up in sessions started after that.
+2. Done: audit round 2. For database work use the `supabase-forward` MCP server, which has no confirmation box.
 3. Audit round 3 is built (finding 9). Next is the first TestFlight build, from step 3 in `docs/MASTER-CONTEXT.md` section 6. Check on the phone: Share and Save Image, profile photo from the camera, nearby places, notch and home bar spacing.
 
 **To reproduce the bugs safely:** build the app, serve it on port 3107, and use Playwright with every Supabase request faked. Never test against live data.

@@ -100,7 +100,7 @@ The original finding is below.
 
 ### 3. Any user can force a friendship and read someone's posts
 
-**Fix written, NOT applied yet.** It is in `supabase/migrations/20261224_iron_friends_rules.sql`. Test it as real roles in a rolled-back transaction, then apply it.
+**Fixed December 25.** `20261224_iron_friends_rules.sql` is live. All 23 checks in `supabase/tests/friends-rules.sql` passed first.
 
 **Where:** the live database rule `fr_accept` on `iron_friendships`. It allows an update when `auth.uid() = addressee`, and afterwards checks only that the addressee is still you and the status is `accepted`. The migration is not in the repo.
 
