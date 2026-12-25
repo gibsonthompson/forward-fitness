@@ -6,14 +6,14 @@
 
 export const PLANS = {
   // In use now. Everyone gets everything while the app is being tested.
-  early: { monthlyUsd: 2, coach: { day: 25 }, run_plan: { day: 5 } },
+  early: { monthlyUsd: 2, coach: { day: 25 }, run_plan: { day: 5 }, food: { day: 20 } },
   // Not in use until Pro launches.
-  free: { monthlyUsd: 0.5, coach: { month: 5 }, run_plan: { month: 1 } },
-  pro: { monthlyUsd: 2, coach: { day: 40 }, run_plan: { day: 5 } },
+  free: { monthlyUsd: 0.5, coach: { month: 5 }, run_plan: { month: 1 }, food: { month: 10 } },
+  pro: { monthlyUsd: 2, coach: { day: 40 }, run_plan: { day: 5 }, food: { day: 20 } },
 }
 
 // Held against the budget while a request is running, then replaced by the real cost.
-export const RESERVE_USD = { coach: 0.05, run_plan: 0.25 }
+export const RESERVE_USD = { coach: 0.05, run_plan: 0.25, food: 0.03 }
 
 // When Pro launches, look the person up in iron_entitlements here and return 'pro' or 'free'.
 // Never read this from the app or from iron_profiles.settings: people can edit both.
@@ -23,6 +23,7 @@ export function planFor() {
 
 // Dollars per million tokens. Haiku 5.5 rates are for prompts up to 100K tokens, well above ours.
 const PRICES = {
+  'claude-sonnet-5-6': { in: 2, out: 10, cacheRead: 0.1, cacheWrite: 2.5 },
   'claude-sonnet-5-5': { in: 2, out: 10, cacheRead: 0.1, cacheWrite: 2.5 },
   'claude-sonnet-5': { in: 2, out: 10, cacheRead: 0.2, cacheWrite: 2.5 },
   'claude-haiku-5-5': { in: 0.1, out: 0.5, cacheRead: 0.01, cacheWrite: 0.125 },

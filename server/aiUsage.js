@@ -2,7 +2,7 @@
 // The database side is supabase/migrations/20261224_iron_ai_usage.sql.
 import { planFor, RESERVE_USD, costOf } from './aiLimits.js'
 
-const NAMES = { coach: 'Coach messages', run_plan: 'personalized running plans' }
+const NAMES = { coach: 'Coach messages', run_plan: 'personalized running plans', food: 'meal estimates' }
 
 export function bearer(req) {
   return String((req.headers && req.headers.authorization) || '').replace(/^Bearer\s+/i, '').trim()

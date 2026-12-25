@@ -58,6 +58,9 @@
   "functions": {
     "api/run-plan.js": {
       "maxDuration": 60
+    },
+    "api/food.js": {
+      "maxDuration": 60
     }
   }
 }
