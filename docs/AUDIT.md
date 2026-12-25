@@ -330,7 +330,7 @@ If settings fail to load, the app silently shows defaults (`693`). Saves then fa
 | Claim | Reality |
 |---|---|
 | "Log your workout with no signal and it syncs when you're back online" (line 249) | It keeps a draft. Nothing syncs by itself (finding 6) |
-| "You get a starting schedule" (line 228) | Goal, experience and days are saved as `ff-onboarding`, and the app **never reads them** |
+| "You get a starting schedule" (line 228) | Goal, experience and days are saved as `ff-onboarding`, and the app **never reads them**. **Fixed December 25:** the in-app setup starts from them |
 | "or just bodyweight" (line 245) | You can log it, but it gets no goals or records (finding 18) |
 | "No subscription", and the coach is "free" (line 244) | True today. Must change before Pro launches (section 7) |
 

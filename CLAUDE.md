@@ -24,7 +24,8 @@ Current status, open decisions and next steps: @docs/HANDOFF.md (update it at th
 - **Audit round 2 is done:** friend rule (applied December 25), sign-out data, sign-in name.
 - **Round 3 (iPhone blockers) is built** and in the first TestFlight build. Not yet tried on a device.
 - **1.0.0 build 1 was uploaded to TestFlight on December 25.** App Store Connect listing exists. Raise `CURRENT_PROJECT_VERSION`, then run `ios/release/upload.sh` for the next one.
-- **Next:** Gibson tests on his iPhone, then fix what he finds.
+- **Build 2 (December 25)** adds first-time setup, a Home tab with the friends feed, food tracking, comments, in-app notifications and a live run screen.
+- **Next native round:** GPS recording with the phone locked, and lock-screen alerts. Both need native code in the Xcode project.
 - **The `ios/` folder exists** (Swift packages, iPhone only, portrait, 1.0.0 build 1). Run `npm run cap:sync` after every change to the app, before building in Xcode.
 - **The Mac is on macOS 27.3.1 with Xcode 27.3** in Applications. Don't run the iPhone simulator, it overloads this Mac.
 
@@ -104,7 +105,9 @@ The full build order is in `docs/MASTER-CONTEXT.md` section 7. In short: fix the
 | Path | What it is |
 |---|---|
 | `src/App.jsx` | Most screens, data and logic |
-| `src/screens/` | `RunTab.jsx`, `StopwatchTab.jsx`, `ProposalCard.jsx` |
+| `src/screens/` | Home, Food, Onboarding, LiveRun, Social, Run, Timer, ProposalCard |
+| `src/data/` | Exercise library and preset plans |
+| `src/lib/onboarding.js`, `nutrition.js`, `runTracker.js` | Setup rules, food targets and totals, GPS maths. Pure functions with tests |
 | `src/lib/progression.js`, `src/lib/lifting.js` | Lifting goals, targets and starting estimates |
 | `src/lib/sets.js`, `src/lib/rest.js` | What counts as a set and what gets saved, and the rest timer. Use `workSets()` for every stat |
 | `src/lib/running/` | Running engine. Pure functions with tests |
@@ -118,13 +121,21 @@ The full build order is in `docs/MASTER-CONTEXT.md` section 7. In short: fix the
 | `public/sw.js`, `public/manifest.json` | PWA service worker and manifest |
 | `api/coach.js` | AI lifting coach. Verifies the Supabase token, streams NDJSON (`{t:"text"\|"search"\|"sources"\|"error", v}`), and can run web searches with cited sources |
 | `api/run-plan.js` | AI personalization of running plans, checked by the engine |
+| `api/food.js` | Meal estimate from a photo or description. Never logs or stores the photo |
 | `api/config.js` | Gives the onboarding page the public Supabase URL and anon key |
 | `server/aiLimits.js`, `server/aiUsage.js` | Every AI limit and price, plus the check and record used by the API functions |
 | `site/` | Marketing site (`index.html`, `styles.css`, `script.js`) and signup (`onboarding.html`, `onboarding.js`) |
 | `vite.config.js` | Web vs mobile build switch, and a per-build ID stamped into `version.json` and `sw.js` |
 | `vercel.json` | Build command, plus cache headers: no-cache on `sw.js`, `version.json` and the app shell; immutable on hashed assets |
 
-### Screens (bottom tabs: Train, Run, Timer, Progress, Coach, Profile)
+### Screens (bottom tabs: Home, Lift, Run, Food, Progress)
+
+Coach, notifications and Profile are in the header. Timer opens from Lift and from Profile. `Main` in `App.jsx` holds the tab, and `go(tab, intent)` opens a tab with something to do, such as starting today's workout.
+
+- **Setup (`Onboarding`):** new accounts only, skippable. Goals in priority order, experience, equipment, training days, body details. Builds the workouts, the week and food targets. My Goals in Profile runs it again.
+- **Home (`HomeTab`):** today's workout, run and food, ordered by goals, then the friends feed.
+- **Food (`FoodTab`, `MealCapture`):** meals by photo, description or hand. Photos are never stored.
+- **Live run (`LiveRun`):** records with the screen on. See `docs/run-tracking.md`.
 
 - **Sign-in (`AuthScreen`):**
   - Username plus password.
@@ -133,8 +144,8 @@ The full build order is in `docs/MASTER-CONTEXT.md` section 7. In short: fix the
 - **Signup (`site/onboarding.html`):**
   - Asks for goal, experience and days per week.
   - Creates the account and drops the user into the app signed in.
-  - Answers are stored in `localStorage` as `ff-onboarding`, but the app never reads them (audit finding 17).
-- **Train (`WorkoutTab`):**
+  - Answers are stored in `localStorage` as `ff-onboarding`. The in-app setup starts from them, then removes them.
+- **Lift (`WorkoutTab`):**
   - Weekly schedule (`WeekBoard`) with hold-and-drag reordering.
   - Today's workout, where each `ExerciseCard` shows last session's sets, a goal to beat, and quick weight and rep buttons.
   - Set logging:
@@ -153,14 +164,14 @@ The full build order is in `docs/MASTER-CONTEXT.md` section 7. In short: fix the
   - A share card with toggles: duration, location, address, volume, top sets, weights.
   - Nearby place picker.
   - Post to friends with a caption.
-- **Progress (`ProgressTab`)** has two views:
-  - **You:**
+- **Progress (`ProgressTab`):**
+  - **Stats:**
     - Level, plus last-30-days stats compared with the prior 30.
     - Strength trend: estimated 1-rep max per lift, using Epley `w × (1 + r/30)`.
     - Weekly volume.
     - Personal records with NEW badges.
     - Muscle balance, consistency and achievements.
-  - **Friends:** feed of friends' posts, props, friend requests, and search by username.
+- **Friends (`src/screens/Social.jsx`, `src/services/useSocial.js`):** feed, Props, comments, requests, search by username, notifications and their settings.
 - **Coach (`CoachTab`):**
   - Chat with an AI coach that receives a compact summary of the user's training log (`coachContext()`).
   - It answers from an evidence-based playbook and can search the web with cited sources.
@@ -178,7 +189,9 @@ All Forward Fitness tables live in a Supabase project shared with other apps and
 | `iron_public_profiles` | `username` (unique, case-insensitive) and `avatar`. Readable by any signed-in user |
 | `iron_friendships` | `requester`, `addressee`, `status` (pending or accepted). Only the addressee can accept |
 | `iron_posts` | Post-workout posts: `summary` jsonb, `caption`, `workout_id`. Visible to the owner and accepted friends (via the `iron_is_friend()` security-definer function) |
-| `iron_post_likes` | Props on posts |
+| `iron_post_likes`, `iron_post_comments` | Props and comments on posts |
+| `iron_notifications`, `iron_notification_prefs` | In-app notifications, written only by database triggers, and what each person wants |
+| `iron_food_entries` | Food log. Numbers only, no photos |
 | `iron_run_goals`, `iron_run_plans`, `iron_run_plan_sessions`, `iron_runs`, `iron_fitness_estimates`, `iron_plan_changes` | Running |
 | `iron_stopwatch_sessions` | Timer history |
 | `iron_signup_attempts` | Signup rate limiting. Server only |

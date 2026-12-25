@@ -21,6 +21,7 @@ Hevy also has a free plan with unlimited workout logging. So the pitch is: **"On
 
 | | Free | Pro |
 |---|---|---|
+| Meal estimates from a photo or description | 10 a month | 20 a day |
 | Workout logging, full history, custom exercises | Yes | Yes |
 | Weight and rep goals to beat | Yes | Yes |
 | Timer with laps and history | Yes | Yes |

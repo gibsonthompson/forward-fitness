@@ -1,6 +1,17 @@
 # GPS Run Tracking and Apple Watch Plan
 
-**Status:** not built.
+**Status:** version 1 of the screen is built (December 25, 2026) and records **only while the app is open and the screen is on**. It has not been tried on a real run.
+
+**What's next, and it needs native code:** recording with the phone locked.
+1. Compare `@capacitor-community/background-geolocation` and `@capgo/background-geolocation` on a known course.
+2. Add the plugin inside `src/services/location.js` only, and set `RECORDS_WHEN_LOCKED` to true. Nothing else should need to change.
+3. In the Xcode project: turn on the location background mode and add the "always" permission message.
+4. Run the checklist in section 6.
+
+**Built so far:** `src/screens/LiveRun.jsx` (screen), `src/lib/runTracker.js` (distance, pace, splits, standing still, bad points), `src/services/location.js` (location source). Runs save with `source = 'gps'`, the route, splits and moving time. The run is kept on the phone every 5 seconds, so a crash doesn't lose it. Routes are never put in posts.
+
+**Not built:** real map tiles, elevation, audio cues, pace chart, the route on the share card.
+
 **Goal:** Strava-quality run recording inside Forward Fitness. That means a live GPS route on a map, distance, time, pace, splits and a clean saved run. After that comes an Apple Watch app. Recorded runs feed the running coach (see `docs/running-coach.md`).
 
 ---

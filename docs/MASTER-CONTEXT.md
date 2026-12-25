@@ -49,6 +49,7 @@ Sharing and friends support those two. The destination is a premium iPhone app w
 | Area | Status |
 |---|---|
 | Lifting log, splits, schedule, plate calculator | Live. Only sets that were done are saved and counted |
+| First-time setup, Home tab, Food tab | **Built December 25.** Photo estimates have never run against the real AI |
 | Rest timer | Live. Runs from the clock, survives lock and reload. No alert on a locked iPhone until the native build |
 | Progression engine (weight and rep goals) | Live, tested |
 | Timer tab with laps and history | Live |
@@ -56,10 +57,10 @@ Sharing and friends support those two. The destination is a premium iPhone app w
 | Running coach engine and plans | Live, tested |
 | AI personalization of running plans | Built, **unproven in production** |
 | AI coach chat | Live on the web. The API now allows the native app, untested on a device |
-| Friends, feed, Props | Live, basic. Friend rule fixed December 25. No posts or friendships exist yet |
+| Friends, feed, Props, comments, notifications | Built. Notifications are **inside the app only**. Report and block are **not built** and are needed before public launch |
 | Share card | Live, basic |
 | iOS project (`ios/` folder) | **Build 1 uploaded to TestFlight** December 25. Not yet tried on a device |
-| GPS run tracking | **Not built.** Spec only |
+| GPS run tracking | **Screen-on version built**, never tried on a real run. Recording with the phone locked needs native code and is next |
 | AI running routes | **Not built.** New |
 | Live Activity, Apple Health, Apple Watch | **Not built** |
 | AI usage limits | **Built.** All limits are in `server/aiLimits.js` |
@@ -91,7 +92,7 @@ Runs are logged by hand today. The only location code in the app is the "nearby 
 | `site/` | Marketing site and signup |
 | `supabase/` | Migrations and the `ff-signup` edge function |
 
-**Bottom tabs:** Train, Run, Timer, Progress, Coach, Profile.
+**Bottom tabs:** Home, Lift, Run, Food, Progress. Coach, notifications and Profile are in the header. Timer is inside Lift and Profile.
 
 ### Two builds, never mix them
 - **Web:** `npm run build`. Base `/train/`, output `dist/train`.
@@ -108,6 +109,8 @@ The Supabase project is **shared with other apps**. Only touch tables that start
 | `iron_public_profiles`, `iron_friendships`, `iron_posts`, `iron_post_likes` | Social |
 | `iron_run_goals`, `iron_run_plans`, `iron_run_plan_sessions`, `iron_runs`, `iron_fitness_estimates`, `iron_plan_changes` | Running |
 | `iron_stopwatch_sessions` | Timer history. `laps` jsonb is `{type:"laps", laps:[ms]}` |
+| `iron_food_entries` | Food log. Photos are never stored |
+| `iron_post_comments`, `iron_notifications`, `iron_notification_prefs` | Comments and in-app notifications |
 | `iron_measurements`, `iron_meals` | Not used anywhere in the app code. Left over from removed features |
 | `iron_signup_attempts` | Signup rate limiting. Server only |
 | `iron_ai_usage` | One row per AI request: tokens and cost. Server only, through `iron_ai_begin` and `iron_ai_finish` |
@@ -210,7 +213,9 @@ A plain build of the current app on Gibson's iPhone.
 ### Phase 3: Photo sharing and friends feed
 The web parts can be built while TestFlight gets set up. Full spec in section 8.
 
-### Phase 4: GPS run tracking
+### Phase 4: GPS run tracking, and alerts on the lock screen
+**This is the next native round.** The run screen is done and records with the screen on. Still needed: the background location plugin, and push alerts for friends' workouts (an Apple push key, the push entitlement and a sender on the server).
+
 Follow `docs/run-tracking.md`. Key points:
 - Records with the screen off. Live map, distance, time, pace, mile splits, auto-pause.
 - Saves points as they arrive so a crash doesn't lose the run.
