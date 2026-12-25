@@ -3,6 +3,19 @@ import { supabase } from "./supabaseClient";
 import { shadowSm, shadowPrimary, BORDER, cardStyle, inputStyle, fieldStyle, labelStyle, colStyle, closeBtn, overlay, sheet, sheetHead, xBtn, primaryBtn } from "./ui/theme";
 import { appConfirm, useNoZoom, useScrollLock, ConfirmHost } from "./ui/confirm";
 import { Segmented, Dropdown, LineChart, BarChart } from "./ui/components";
+import { EXERCISES, GROUPS, registerCustomExercises, allExercises, areaForGroup, findEx } from "./data/exercises";
+import { MY_SPLIT, PLANS, newSplitId, withSplitIds } from "./data/plans";
+import { fmtVolume, fmtDur, prettyShort } from "./lib/format";
+import { cleanUsername } from "./lib/username";
+import { goalLabel, needsOnboarding, fromWebsite } from "./lib/onboarding";
+import { Sheet, Spinner, ghostBtn } from "./ui/form";
+import { useSocial } from "./services/useSocial";
+import { foodCoachContext } from "./services/food";
+import { Avatar, FriendsSheet, PostSheet, NotificationSettings, NotificationsSheet } from "./screens/Social";
+import Onboarding from "./screens/Onboarding";
+import HomeTab from "./screens/HomeTab";
+import FoodTab, { MealCapture } from "./screens/FoodTab";
+import { loadRunDraft } from "./screens/LiveRun";
 import RunTab from "./screens/RunTab";
 import StopwatchTab from "./screens/StopwatchTab";
 import { loadRunning, runningCoachContext, todayRunnerStrength, markRunnerStrengthDone, RUNNER_STRENGTH } from "./services/running";
@@ -24,118 +37,7 @@ const DEFAULT_WEIGHT = 180;
 const BAR_WEIGHT = 45;
 const PLATES = [45, 35, 25, 10, 5, 2.5];
 
-const EXERCISES = [
-  { id: "incline-bench", name: "Incline Bench", group: "Chest", area: "upper" },
-  { id: "db-bench", name: "DB Bench Press", group: "Chest", area: "upper" },
-  { id: "bench", name: "Flat Bench Press", group: "Chest", area: "upper" },
-  { id: "cable-fly", name: "Cable Fly", group: "Chest", area: "upper" },
-  { id: "db-fly", name: "DB Fly", group: "Chest", area: "upper" },
-  { id: "db-shoulder-press", name: "DB Shoulder Press", group: "Shoulders", area: "upper" },
-  { id: "ohp", name: "Barbell OHP", group: "Shoulders", area: "upper" },
-  { id: "lateral-raise", name: "Lateral Raise", group: "Shoulders", area: "upper" },
-  { id: "lateral-cable-raise", name: "Lateral Cable Raise", group: "Shoulders", area: "upper" },
-  { id: "rear-delt-fly", name: "Rear Delt Fly", group: "Shoulders", area: "upper" },
-  { id: "face-pull", name: "Face Pull", group: "Shoulders", area: "upper" },
-  { id: "barbell-row", name: "Barbell Row", group: "Back", area: "upper" },
-  { id: "pullup", name: "Pull-Up", group: "Back", area: "upper" },
-  { id: "lat-pulldown", name: "Lat Pulldown", group: "Back", area: "upper" },
-  { id: "cable-row", name: "Cable Row", group: "Back", area: "upper" },
-  { id: "db-row", name: "DB Row", group: "Back", area: "upper" },
-  { id: "deadlift", name: "Deadlift", group: "Back", area: "lower" },
-  { id: "squat", name: "Squat", group: "Quads", area: "lower" },
-  { id: "leg-press", name: "Leg Press", group: "Quads", area: "lower" },
-  { id: "leg-ext", name: "Leg Extension", group: "Quads", area: "lower" },
-  { id: "rdl", name: "Romanian Deadlift", group: "Hamstrings", area: "lower" },
-  { id: "leg-curl", name: "Leg Curl", group: "Hamstrings", area: "lower" },
-  { id: "hip-thrust", name: "Hip Thrust", group: "Glutes", area: "lower" },
-  { id: "calf-raise", name: "Calf Raise", group: "Calves", area: "lower" },
-  { id: "bulgarian-split-squat", name: "Bulgarian Split Squat", group: "Quads", area: "lower" },
-  { id: "box-jump", name: "Box Jump", group: "Quads", area: "lower" },
-  { id: "barbell-curl", name: "Barbell Curl", group: "Biceps", area: "upper" },
-  { id: "rope-curl", name: "Rope Curl", group: "Biceps", area: "upper" },
-  { id: "db-curl", name: "DB Curl", group: "Biceps", area: "upper" },
-  { id: "hammer-curl", name: "Hammer Curl", group: "Biceps", area: "upper" },
-  { id: "tricep-bar-pushdown", name: "Tricep Bar Pushdown", group: "Triceps", area: "upper" },
-  { id: "rope-pushdown", name: "Rope Pushdown", group: "Triceps", area: "upper" },
-  { id: "skull-crusher", name: "Skull Crusher", group: "Triceps", area: "upper" },
-  { id: "overhead-ext", name: "Overhead Extension", group: "Triceps", area: "upper" },
-  { id: "crunch", name: "Cable Crunch", group: "Abs", area: "upper" },
-  { id: "hanging-raise", name: "Hanging Leg Raise", group: "Abs", area: "upper" },
-  { id: "shrug", name: "Barbell Shrug", group: "Traps", area: "upper" },
-];
 
-const MY_SPLIT = [
-  { id: "default-chestback", name: "Chest / Back", exercises: ["incline-bench", "db-bench", "cable-fly"] },
-  { id: "default-arms", name: "Arms", exercises: ["tricep-bar-pushdown", "barbell-curl", "rope-pushdown", "rope-curl"] },
-  { id: "default-shoulderslegs", name: "Shoulders / Legs", exercises: ["db-shoulder-press", "leg-ext", "lateral-cable-raise", "leg-curl", "rear-delt-fly", "calf-raise"] },
-];
-
-// Preset programs. Selecting one loads its days onto the home screen.
-const PLANS = [
-  {
-    id: "plan-classic", name: "3-Day Classic", days_per_week: "3 days",
-    desc: "The original Forward Fitness split. Balanced, simple, beginner-friendly.",
-    days: [
-      { name: "Chest / Back", exercises: ["incline-bench", "db-bench", "cable-fly"] },
-      { name: "Arms", exercises: ["tricep-bar-pushdown", "barbell-curl", "rope-pushdown", "rope-curl"] },
-      { name: "Shoulders / Legs", exercises: ["db-shoulder-press", "leg-ext", "lateral-cable-raise", "leg-curl", "rear-delt-fly", "calf-raise"] },
-    ],
-  },
-  {
-    id: "plan-ppl", name: "Push / Pull / Legs", days_per_week: "3 or 6 days",
-    desc: "Group movements by pattern. Scales from 3 to 6 days a week. The go-to for intermediate lifters.",
-    days: [
-      { name: "Push", exercises: ["bench", "incline-bench", "db-shoulder-press", "lateral-raise", "tricep-bar-pushdown", "rope-pushdown"] },
-      { name: "Pull", exercises: ["barbell-row", "lat-pulldown", "cable-row", "rear-delt-fly", "barbell-curl", "hammer-curl"] },
-      { name: "Legs", exercises: ["squat", "leg-press", "rdl", "leg-curl", "leg-ext", "calf-raise"] },
-    ],
-  },
-  {
-    id: "plan-ul", name: "Upper / Lower", days_per_week: "4 days",
-    desc: "Hit each muscle twice a week across four sessions. Great strength-to-recovery balance.",
-    days: [
-      { name: "Upper A", exercises: ["bench", "barbell-row", "db-shoulder-press", "lat-pulldown", "barbell-curl", "tricep-bar-pushdown"] },
-      { name: "Lower A", exercises: ["squat", "rdl", "leg-press", "leg-curl", "calf-raise"] },
-      { name: "Upper B", exercises: ["incline-bench", "cable-row", "lateral-raise", "pullup", "hammer-curl", "rope-pushdown"] },
-      { name: "Lower B", exercises: ["deadlift", "leg-press", "leg-ext", "hip-thrust", "calf-raise"] },
-    ],
-  },
-  {
-    id: "plan-fb", name: "Full Body", days_per_week: "3 days",
-    desc: "Three full-body sessions a week. Maximum frequency, ideal for busy schedules.",
-    days: [
-      { name: "Full Body A", exercises: ["squat", "bench", "cable-row", "lateral-raise", "hammer-curl"] },
-      { name: "Full Body B", exercises: ["deadlift", "ohp", "lat-pulldown", "leg-ext", "rope-pushdown"] },
-      { name: "Full Body C", exercises: ["leg-press", "incline-bench", "barbell-row", "rear-delt-fly", "barbell-curl"] },
-    ],
-  },
-  {
-    id: "plan-bro", name: "Bro Split", days_per_week: "5 days",
-    desc: "One muscle group per day, five days a week. High volume per session for advanced lifters.",
-    days: [
-      { name: "Chest", exercises: ["bench", "incline-bench", "db-bench", "cable-fly"] },
-      { name: "Back", exercises: ["barbell-row", "lat-pulldown", "cable-row", "db-row"] },
-      { name: "Shoulders", exercises: ["db-shoulder-press", "lateral-raise", "rear-delt-fly", "face-pull"] },
-      { name: "Arms", exercises: ["barbell-curl", "hammer-curl", "tricep-bar-pushdown", "rope-pushdown"] },
-      { name: "Legs", exercises: ["squat", "leg-press", "rdl", "leg-curl", "calf-raise"] },
-    ],
-  },
-  {
-    id: "plan-arnold", name: "Arnold Split", days_per_week: "6 days",
-    desc: "Chest/back, shoulders/arms, and legs, each twice a week. High frequency and volume.",
-    days: [
-      { name: "Chest & Back", exercises: ["bench", "incline-bench", "barbell-row", "lat-pulldown", "cable-fly"] },
-      { name: "Shoulders & Arms", exercises: ["db-shoulder-press", "lateral-raise", "barbell-curl", "tricep-bar-pushdown", "hammer-curl", "rope-pushdown"] },
-      { name: "Legs", exercises: ["squat", "leg-press", "rdl", "leg-curl", "calf-raise"] },
-    ],
-  },
-];
-
-let SPLIT_SEQ = 0;
-function newSplitId() { SPLIT_SEQ += 1; return "split-" + Date.now() + "-" + SPLIT_SEQ; }
-function withSplitIds(splits) { return (splits || []).map((s) => ({ id: s.id || newSplitId(), name: s.name, exercises: s.exercises || [] })); }
-
-const GROUPS = ["Chest", "Back", "Shoulders", "Quads", "Hamstrings", "Glutes", "Biceps", "Triceps", "Calves", "Abs", "Traps"];
 
 // ─── Helpers ───
 // Local date as YYYY-MM-DD. Never use toISOString (UTC) for the day key.
@@ -149,13 +51,6 @@ function shiftDay(dateStr, delta) {
   d.setDate(d.getDate() + delta);
   return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
 }
-// Custom exercises live in iron_profiles.settings and are merged in at runtime.
-let CUSTOM_EXERCISES = [];
-function registerCustomExercises(list) { CUSTOM_EXERCISES = Array.isArray(list) ? list : []; }
-function allExercises() { return EXERCISES.concat(CUSTOM_EXERCISES); }
-function areaForGroup(g) { return ["Quads", "Hamstrings", "Glutes", "Calves"].includes(g) ? "lower" : "upper"; }
-function findEx(id) { return allExercises().find((e) => e.id === id); }
-
 // Weekly schedule (Monday-first). weekSchedule[i] holds a split id, "rest", or null.
 const DAY_FULL = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const DAY_ABBR = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -416,27 +311,10 @@ function groupSets(workouts, from) {
   return Object.keys(g).map((k) => ({ group: k, sets: g[k] })).filter((x) => x.sets > 0).sort((a, b) => b.sets - a.sets);
 }
 
-function fmtVolume(v) {
-  if (v >= 1000000) return (v / 1000000).toFixed(1) + "M";
-  if (v >= 10000) return Math.round(v / 1000) + "k";
-  if (v >= 1000) return (v / 1000).toFixed(1) + "k";
-  return String(Math.round(v));
-}
-
-function relTime(iso) {
-  const t = new Date(iso).getTime();
-  const s = Math.max(0, Math.round((Date.now() - t) / 1000));
-  if (s < 60) return "just now";
-  const m = Math.round(s / 60); if (m < 60) return m + "m ago";
-  const h = Math.round(m / 60); if (h < 24) return h + "h ago";
-  const d = Math.round(h / 24); if (d < 7) return d + "d ago";
-  return new Date(iso).toLocaleDateString("en", { month: "short", day: "numeric" });
-}
-
-// Compact text snapshot of the lifter's log for the coach.
 function coachContext(workouts, profile, splits, weekSchedule) {
   const lines = [];
   const list = workouts || [];
+  if (profile && profile.goals && profile.goals.length) lines.push("Their goals, most important first: " + profile.goals.map(goalLabel).join(", ") + (profile.level ? ". Lifting experience: " + profile.level : ""));
   if (profile && profile.weight) lines.push("Bodyweight: " + profile.weight + " lb");
   if (splits && splits.length) lines.push("Their workouts: " + splits.map((s) => s.name + " (" + (s.exercises || []).map(exLabel).join(", ") + ")").join("; "));
   const sched = (weekSchedule || []).map((v, i) => {
@@ -525,7 +403,7 @@ export default function App() {
 // Supabase auth keys on email, so each username maps to an internal synthetic
 // address. The user never sees it and no email is ever sent.
 const USERNAME_DOMAIN = "callbirdai.com";
-function cleanUsername(u) { return (u || "").trim().toLowerCase().replace(/[^a-z0-9._-]/g, ""); }
+
 function emailForUsername(u) { return cleanUsername(u) + "@" + USERNAME_DOMAIN; }
 
 function AuthScreen() {
@@ -594,26 +472,48 @@ function AuthScreen() {
 // ─── App ───
 function Main(props) {
   const USER_ID = props.userId;
-  const [tab, setTab] = useState("workout");
+  const [tab, setTabRaw] = useState("home");
+  const [intent, setIntent] = useState(null); // what the next screen should open straight away
+  const lastMain = useRef("home"); // where Back goes from Coach, Profile and Timer
+  const [setup, setSetup] = useState(null); // "first" for new people, "edit" from My Goals
+  const [panel, setPanel] = useState(null); // notifications, friends, alerts, or { post }
+  const [foodVersion, setFoodVersion] = useState(0); // goes up when a meal changes
+  const capture = useRef(null);
+  const settingsRef = useRef({}); // settings exactly as stored, so unknown keys survive a save
+  const profileFailed = useRef(false);
   const [loading, setLoading] = useState(true);
   const [workouts, setWorkouts] = useState([]);
-  const [profile, setProfile] = useState({ weight: DEFAULT_WEIGHT, proteinTarget: null, calorieTarget: null, restSeconds: 120, username: "", avatar: "", shareConfig: { duration: true, location: false, volume: true, topSets: true, weights: true }, customExercises: [], customRecipes: [], activeSplits: [], weekSchedule: [] });
+  const [profile, setProfileState] = useState({ weight: DEFAULT_WEIGHT, proteinTarget: null, calorieTarget: null, restSeconds: 120, username: "", avatar: "", shareConfig: { duration: true, location: false, volume: true, topSets: true, weights: true }, customExercises: [], customRecipes: [], activeSplits: [], weekSchedule: [] });
   const [toast, setToast] = useState(null);
   const [dbOk, setDbOk] = useState(true);
   const [showSettings, setShowSettings] = useState(false);
   const [rest, setRest] = useState(() => loadRest(USER_ID, Date.now())); // { endsAt, total } while resting
 
+  const profileRef = useRef(profile); // the newest copy, for saves that overlap
+  function setProfile(p) { profileRef.current = p; setProfileState(p); }
+
+  const toastTimer = useRef(null);
   function flash(msg, type) {
     setToast({ msg, type: type || "ok" });
-    setTimeout(() => setToast(null), 2500);
+    clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(null), 2800);
   }
+
+  function go(id, what) {
+    if (MAIN_TABS.some((t) => t.id === id)) lastMain.current = id;
+    setIntent(what || null);
+    setTabRaw(id);
+    window.scrollTo(0, 0);
+  }
+
+  const social = useSocial({ userId: USER_ID, login: props.login, flash, profile, updateProfile, ready: !loading });
 
   // Unfinished workouts and unsent Timer sessions stay on the phone for this account only.
   // The Coach chat is deleted.
   async function onSignOut() {
     if (pendingSessions(USER_ID).length) await Promise.race([flushPending(USER_ID).catch(() => {}), new Promise((r) => setTimeout(r, 4000))]);
-    const me = socialRef.current.me;
-    const notice = signOutNotice({ draft: hasDraft(USER_ID), unsent: pendingSessions(USER_ID).length, login: props.login, handle: me && me.username });
+    const me = social.state.me;
+    const notice = signOutNotice({ draft: hasDraft(USER_ID) || !!loadRunDraft(USER_ID), unsent: pendingSessions(USER_ID).length, login: props.login, handle: me && me.username });
     if (notice && !(await appConfirm({ title: "Sign Out?", message: notice, confirmLabel: "Sign Out", cancelLabel: "Stay" }))) return;
     let error = null;
     try { error = (await supabase.auth.signOut()).error; } catch (e) { error = e; }
@@ -645,16 +545,20 @@ function Main(props) {
         let loadedProfile = { username: "", avatar: "" };
         try {
           const r3 = await supabase.from("iron_profiles").select("*").eq("user_id", USER_ID).limit(1);
-          if (!r3.error && r3.data && r3.data[0]) {
+          if (r3.error) throw r3.error;
+          if (r3.data && r3.data[0]) {
             const row = r3.data[0];
             const s = row.settings || {};
+            settingsRef.current = s;
             const customExercises = Array.isArray(s.customExercises) ? s.customExercises : [];
             const customRecipes = Array.isArray(s.customRecipes) ? s.customRecipes : [];
             const activeSplits = Array.isArray(s.activeSplits) ? s.activeSplits : [];
             const weekSchedule = Array.isArray(s.weekSchedule) ? s.weekSchedule : [];
             registerCustomExercises(customExercises);
             loadedProfile = { username: typeof s.username === "string" ? s.username : "", avatar: typeof s.avatar === "string" ? s.avatar : "" };
-            setProfile({
+            const extra = {};
+            EXTRA_SETTINGS.forEach((k) => { if (s[k] !== undefined) extra[k] = s[k]; });
+            setProfile(Object.assign(extra, {
               id: row.id,
               weight: Number(s.weight) || Number(row.weight) || DEFAULT_WEIGHT,
               proteinTarget: s.proteinTarget != null ? Number(s.proteinTarget) : null,
@@ -667,14 +571,20 @@ function Main(props) {
               customRecipes,
               activeSplits,
               weekSchedule,
-            });
+            }));
           }
-        } catch (e) { /* profile table/column may not exist yet; use defaults */ }
+          if (needsOnboarding({ profile: profileRef.current, workouts: w })) setSetup("first");
+        } catch (e) {
+          // The log still works. Saving settings is off, or it would replace the ones that didn't load.
+          console.error("profile", e);
+          profileFailed.current = true;
+        }
         setDbOk(true);
-        ensurePublicProfile(loadedProfile).then(loadSocial);
+        if (!profileFailed.current) social.ensurePublicProfile(loadedProfile).then(social.loadSocial);
       } catch (e) {
         console.error("DB:", e);
-        flash("Database connection failed", "err");
+        profileFailed.current = true;
+        flash("Couldn't connect. Check your internet.", "err");
         setDbOk(false);
       }
       setLoading(false);
@@ -720,7 +630,12 @@ function Main(props) {
 
   // Single source of truth: write the whole settings object so nothing is dropped.
   async function persistProfile(next) {
-    const settings = {
+    if (profileFailed.current) throw new Error("your settings didn't load. Close the app, open it again and retry.");
+    const before = profileRef.current;
+    profileRef.current = next;
+    const extra = {};
+    EXTRA_SETTINGS.forEach((k) => { if (next[k] !== undefined) extra[k] = next[k]; });
+    const settings = Object.assign({}, settingsRef.current, extra, {
       weight: next.weight,
       proteinTarget: next.proteinTarget,
       calorieTarget: next.calorieTarget,
@@ -732,22 +647,29 @@ function Main(props) {
       customRecipes: next.customRecipes || [],
       activeSplits: next.activeSplits || [],
       weekSchedule: next.weekSchedule || [],
-    };
-    let id = profile.id;
-    if (id) {
-      const res = await supabase.from("iron_profiles").update({ weight: next.weight, settings }).eq("id", id);
-      if (res.error) throw res.error;
-    } else {
-      const res = await supabase.from("iron_profiles").insert({ user_id: USER_ID, weight: next.weight, settings }).select().single();
-      if (res.error) throw res.error;
-      id = res.data.id;
+    });
+    let id = before.id;
+    try {
+      if (id) {
+        const res = await supabase.from("iron_profiles").update({ weight: next.weight, settings }).eq("id", id);
+        if (res.error) throw res.error;
+      } else {
+        const res = await supabase.from("iron_profiles").insert({ user_id: USER_ID, weight: next.weight, settings }).select().single();
+        if (res.error) throw res.error;
+        id = res.data.id;
+      }
+    } catch (e) {
+      if (profileRef.current === next) profileRef.current = before;
+      throw e;
     }
-    setProfile(Object.assign({}, next, { id }));
+    settingsRef.current = settings;
+    // If another save started meanwhile, it already includes this one.
+    setProfile(Object.assign({}, profileRef.current, { id }));
     return true;
   }
 
   async function saveProfile(p) {
-    const next = Object.assign({}, profile, p); // keep custom arrays intact
+    const next = Object.assign({}, profileRef.current, p); // keep custom arrays intact
     try {
       await persistProfile(next);
       setShowSettings(false);
@@ -759,10 +681,10 @@ function Main(props) {
 
   // Save profile fields (username, avatar, share prefs) without closing the settings sheet.
   async function updateProfile(patch, msg) {
-    const next = Object.assign({}, profile, patch);
+    const next = Object.assign({}, profileRef.current, patch);
     try {
       await persistProfile(next);
-      if (patch.avatar !== undefined) supabase.from("iron_public_profiles").update({ avatar: patch.avatar || null, updated_at: new Date().toISOString() }).eq("user_id", USER_ID).then(() => loadSocial());
+      if (patch.avatar !== undefined) supabase.from("iron_public_profiles").update({ avatar: patch.avatar || null, updated_at: new Date().toISOString() }).eq("user_id", USER_ID).then(() => social.loadSocial());
       if (msg) flash(msg);
       return true;
     }
@@ -770,7 +692,7 @@ function Main(props) {
   }
 
   async function addCustomExercise(ex) {
-    const next = Object.assign({}, profile, { customExercises: (profile.customExercises || []).concat([ex]) });
+    const next = Object.assign({}, profileRef.current, { customExercises: (profileRef.current.customExercises || []).concat([ex]) });
     registerCustomExercises(next.customExercises);
     try { await persistProfile(next); flash("Exercise added"); return true; }
     catch (e) { flash("Could not save exercise: " + e.message, "err"); return false; }
@@ -780,7 +702,7 @@ function Main(props) {
   const currentSplits = (profile.activeSplits && profile.activeSplits.length) ? profile.activeSplits : MY_SPLIT;
 
   async function saveSplits(nextSplits) {
-    const next = Object.assign({}, profile, { activeSplits: nextSplits });
+    const next = Object.assign({}, profileRef.current, { activeSplits: nextSplits });
     try { await persistProfile(next); return true; }
     catch (e) { flash("Could not save splits: " + e.message, "err"); return false; }
   }
@@ -812,168 +734,52 @@ function Main(props) {
     if (ok) flash((target.name || "Workout") + " updated");
   }
   async function applyPlan(plan) {
-    const ok = await saveSplits(withSplitIds(plan.days));
-    if (ok) flash(plan.name + " loaded");
-    return ok;
+    const next = withSplitIds(plan.days);
+    // Put it on the calendar too, on the days they already train when the count matches.
+    const spread = { 1: [0], 2: [0, 3], 3: [0, 2, 4], 4: [0, 1, 3, 4], 5: [0, 1, 2, 3, 4], 6: [0, 1, 2, 3, 4, 5], 7: [0, 1, 2, 3, 4, 5, 6] };
+    const mine = profileRef.current.liftDays || [];
+    const days = mine.length ? mine : spread[Math.min(7, next.length)] || [];
+    const week = Array(7).fill("rest");
+    days.forEach((d, i) => { week[d] = next[i % next.length].id; });
+    return updateProfile({ activeSplits: next, weekSchedule: week }, plan.name + " loaded");
   }
   async function saveSchedule(nextSchedule) {
-    const next = Object.assign({}, profile, { weekSchedule: nextSchedule });
+    const next = Object.assign({}, profileRef.current, { weekSchedule: nextSchedule });
     try { await persistProfile(next); flash("Schedule saved"); return true; }
     catch (e) { flash("Could not save schedule: " + e.message, "err"); return false; }
   }
 
-  // ─── Social: public handle, friends, feed ───
-  const [socialState, setSocialState] = useState({ me: null, friends: [], incoming: [], outgoing: [], loaded: false });
-  const [feed, setFeed] = useState({ posts: [], loaded: false, loading: false, error: false });
-  const socialRef = useRef(socialState);
-  useEffect(() => { socialRef.current = socialState; }, [socialState]);
-
-  async function fetchPeople(ids) {
-    const uniq = Array.from(new Set(ids.filter(Boolean)));
-    if (!uniq.length) return {};
-    const r = await supabase.from("iron_public_profiles").select("user_id,username,avatar").in("user_id", uniq);
-    const map = {};
-    (r.data || []).forEach((p) => { map[p.user_id] = p; });
-    return map;
-  }
-
-  async function ensurePublicProfile(p) {
-    try {
-      const cur = await supabase.from("iron_public_profiles").select("user_id,username,avatar").eq("user_id", USER_ID).maybeSingle();
-      if (cur.error) throw cur.error;
-      if (cur.data) {
-        if ((p.avatar || "") !== (cur.data.avatar || "")) await supabase.from("iron_public_profiles").update({ avatar: p.avatar || null, updated_at: new Date().toISOString() }).eq("user_id", USER_ID);
-        return;
-      }
-      const u = await supabase.auth.getUser();
-      const email = u && u.data && u.data.user ? u.data.user.email || "" : "";
-      const login = cleanUsername(email.split("@")[0]);
-      const wanted = cleanUsername(p.username) || login || ("lifter" + String(USER_ID).replace(/-/g, "").slice(0, 6));
-      let ins = await supabase.from("iron_public_profiles").insert({ user_id: USER_ID, username: wanted, avatar: p.avatar || null });
-      if (ins.error && login && wanted !== login) ins = await supabase.from("iron_public_profiles").insert({ user_id: USER_ID, username: login, avatar: p.avatar || null });
-      if (ins.error) await supabase.from("iron_public_profiles").insert({ user_id: USER_ID, username: wanted + String(USER_ID).replace(/-/g, "").slice(0, 4), avatar: p.avatar || null });
-    } catch (e) { console.warn("public profile", e); }
-  }
-
-  async function loadSocial() {
-    try {
-      const fr = await supabase.from("iron_friendships").select("id,requester,addressee,status,created_at");
-      if (fr.error) throw fr.error;
-      const rows = fr.data || [];
-      const other = (r) => (r.requester === USER_ID ? r.addressee : r.requester);
-      const people = await fetchPeople(rows.map(other).concat([USER_ID]));
-      const person = (id) => people[id] || { user_id: id, username: "lifter", avatar: "" };
-      setSocialState({
-        me: people[USER_ID] || null,
-        friends: rows.filter((r) => r.status === "accepted").map((r) => Object.assign({ id: r.id }, person(other(r)))).sort((a, b) => a.username.localeCompare(b.username)),
-        incoming: rows.filter((r) => r.status === "pending" && r.addressee === USER_ID).map((r) => ({ id: r.id, person: person(r.requester) })),
-        outgoing: rows.filter((r) => r.status === "pending" && r.requester === USER_ID).map((r) => ({ id: r.id, person: person(r.addressee) })),
-        loaded: true,
-      });
-    } catch (e) { console.warn("social", e); }
-  }
-
-  async function searchUsers(h) {
-    const pat = h.replace(/[\\%_]/g, (c) => "\\" + c) + "%";
-    const r = await supabase.from("iron_public_profiles").select("user_id,username,avatar").ilike("username", pat).neq("user_id", USER_ID).order("username").limit(8);
-    return r.error ? [] : (r.data || []);
-  }
-
-  async function sendFriendRequest(username) {
-    const h = cleanUsername(username);
-    if (!h) return false;
-    const found = await supabase.from("iron_public_profiles").select("user_id,username").eq("username", h).maybeSingle();
-    if (found.error || !found.data) { flash("No one found with that username", "err"); return false; }
-    if (found.data.user_id === USER_ID) { flash("That's you", "err"); return false; }
-    const theirs = socialRef.current.incoming.find((r) => r.person.user_id === found.data.user_id);
-    if (theirs) return acceptRequest(theirs.id);
-    const ins = await supabase.from("iron_friendships").insert({ requester: USER_ID, addressee: found.data.user_id });
-    if (ins.error) { flash(ins.error.code === "23505" ? "You're already connected, or a request is pending" : "Could not send request", "err"); return false; }
-    flash("Request sent to @" + found.data.username);
-    await loadSocial();
+  async function finishSetup(patch, then) {
+    const first = setup === "first";
+    const ok = await updateProfile(patch, first ? null : "Goals saved");
+    if (!ok) return false;
+    try { localStorage.removeItem("ff-onboarding"); } catch (e) { /* storage blocked */ }
+    setSetup(null);
+    if (first) go(then === "runGoal" ? "run" : "home", then === "runGoal" ? { type: "goal" } : null);
     return true;
   }
-
-  async function acceptRequest(id) {
-    const r = await supabase.from("iron_friendships").update({ status: "accepted", accepted_at: new Date().toISOString() }).eq("id", id);
-    if (r.error) { flash("Could not accept", "err"); return false; }
-    flash("You're now friends");
-    await loadSocial();
-    loadFeed();
-    return true;
+  function skipSetup() {
+    if (setup === "first") updateProfile({ onboardedAt: new Date().toISOString() });
+    setSetup(null);
+  }
+  // What setup starts from: their saved answers, or what they told the website at signup.
+  function setupAnswers() {
+    const p = profileRef.current;
+    let web = {};
+    try { web = fromWebsite(JSON.parse(localStorage.getItem("ff-onboarding") || "null")); } catch (e) { /* nothing saved */ }
+    const planned = (p.weekSchedule || []).map((v, i) => (v && v !== "rest" ? i : -1)).filter((i) => i >= 0);
+    return {
+      goals: p.goals || web.goals, level: p.level || web.level, equipment: p.equipment,
+      liftDays: planned.length ? planned : p.liftDays || web.liftDays, runDays: p.runDays,
+      sex: p.sex, age: p.age, heightIn: p.heightIn, weight: p.heightIn ? p.weight : null,
+    };
+  }
+  function openNote(n) {
+    if (n.post_id) { setPanel({ post: n.post_id }); return; }
+    setPanel("friends");
   }
 
-  async function removeFriendship(id, quiet) {
-    const r = await supabase.from("iron_friendships").delete().eq("id", id);
-    if (r.error) { flash("Could not update", "err"); return false; }
-    if (!quiet) flash("Friend removed");
-    await loadSocial();
-    loadFeed();
-    return true;
-  }
-
-  async function loadFeed() {
-    setFeed((f) => Object.assign({}, f, { loading: true, error: false }));
-    try {
-      const r = await supabase.from("iron_posts").select("id,user_id,workout_id,summary,caption,created_at").order("created_at", { ascending: false }).limit(50);
-      if (r.error) throw r.error;
-      const posts = r.data || [];
-      let likes = [];
-      if (posts.length) {
-        const l = await supabase.from("iron_post_likes").select("post_id,user_id").in("post_id", posts.map((p) => p.id));
-        if (!l.error) likes = l.data || [];
-      }
-      const people = await fetchPeople(posts.map((p) => p.user_id).concat(likes.map((l) => l.user_id)));
-      const name = (id) => (id === USER_ID ? "you" : people[id] ? "@" + people[id].username : "a friend");
-      setFeed({
-        loaded: true, loading: false, error: false,
-        posts: posts.map((p) => {
-          const pl = likes.filter((l) => l.post_id === p.id);
-          return Object.assign({}, p, { author: people[p.user_id] || { username: "lifter" }, mine: p.user_id === USER_ID, likeCount: pl.length, liked: pl.some((l) => l.user_id === USER_ID), likers: pl.map((l) => name(l.user_id)) });
-        }),
-      });
-    } catch (e) {
-      console.warn("feed", e);
-      setFeed((f) => Object.assign({}, f, { loading: false, loaded: true, error: true }));
-    }
-  }
-
-  async function createPost(summary, caption, workoutId) {
-    const r = await supabase.from("iron_posts").insert({ user_id: USER_ID, workout_id: workoutId || null, summary, caption: (caption || "").trim() || null });
-    if (r.error) { flash("Could not post: " + r.error.message, "err"); return false; }
-    flash(socialRef.current.friends.length ? "Posted to your friends" : "Posted. Add friends so they can see it.");
-    loadFeed();
-    return true;
-  }
-
-  async function toggleLike(post) {
-    const liked = !post.liked;
-    setFeed((f) => Object.assign({}, f, { posts: f.posts.map((p) => (p.id === post.id ? Object.assign({}, p, { liked, likeCount: p.likeCount + (liked ? 1 : -1), likers: liked ? ["you"].concat(p.likers.filter((x) => x !== "you")) : p.likers.filter((x) => x !== "you") }) : p)) }));
-    const r = liked
-      ? await supabase.from("iron_post_likes").insert({ post_id: post.id, user_id: USER_ID })
-      : await supabase.from("iron_post_likes").delete().eq("post_id", post.id).eq("user_id", USER_ID);
-    if (r.error && r.error.code !== "23505") loadFeed();
-  }
-
-  async function deletePost(post) {
-    const yes = await appConfirm({ title: "Delete post?", message: "This removes it from your friends' feeds. Your workout stays in your log.", confirmLabel: "Delete", danger: true });
-    if (!yes) return;
-    const r = await supabase.from("iron_posts").delete().eq("id", post.id);
-    if (r.error) { flash("Could not delete", "err"); return; }
-    setFeed((f) => Object.assign({}, f, { posts: f.posts.filter((p) => p.id !== post.id) }));
-  }
-
-  async function setHandle(name) {
-    const h = cleanUsername(name);
-    if (h.length < 3) { flash("Usernames need at least 3 letters or numbers", "err"); return false; }
-    const r = await supabase.from("iron_public_profiles").upsert({ user_id: USER_ID, username: h, avatar: profile.avatar || null, updated_at: new Date().toISOString() }, { onConflict: "user_id" });
-    if (r.error) { flash(r.error.code === "23505" ? "@" + h + " is taken" : "Could not save username", "err"); return false; }
-    const ok = await updateProfile({ username: h }, props.login && props.login !== h ? "Username saved. You still sign in with @" + props.login : "Username saved");
-    await loadSocial();
-    return ok;
-  }
-
-  const social = { state: socialState, feed, loadSocial, loadFeed, searchUsers, sendFriendRequest, acceptRequest, removeFriendship, createPost, toggleLike, deletePost, setHandle };
+  const alerts = social.unread || social.state.incoming.length;
 
   if (loading) return (
     <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "100vh", background: "#f5f7fa" }}>
@@ -989,49 +795,80 @@ function Main(props) {
 
       {toast && <div style={{ position: "fixed", top: "calc(20px + env(safe-area-inset-top))", left: "50%", transform: "translateX(-50%)", zIndex: 999, background: toast.type === "err" ? "#fef2f2" : "#f0fdf4", color: toast.type === "err" ? "#dc2626" : "#16a34a", border: "1px solid " + (toast.type === "err" ? "#fecaca" : "#bbf7d0"), borderRadius: 12, padding: "12px 24px", fontSize: 14, fontWeight: 600, animation: "fadeIn .2s ease", boxShadow: "0 4px 12px rgba(0,0,0,.1)", width: "max-content", maxWidth: "90%", textAlign: "center", textWrap: "balance" }}>{toast.msg}</div>}
 
-      <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "calc(16px + env(safe-area-inset-top)) 20px 16px", background: "#fff", borderBottom: "1px solid " + BORDER, boxShadow: "0 1px 3px rgba(16,24,40,.04)", position: "sticky", top: 0, zIndex: 50 }}>
-        <h1 style={{ fontSize: 20, fontWeight: 700, margin: 0 }}>Forward<span style={{ color: "#1a73e8" }}>Fitness</span></h1>
-        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          {!dbOk && <span style={{ fontSize: 11, color: "#dc2626", fontWeight: 600 }}>Offline</span>}
-          <button onClick={() => setShowSettings(true)} aria-label="Settings" style={{ background: "none", border: "none", padding: 4, color: "#9ca3af", display: "flex" }}>
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" /></svg>
+      <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, padding: "calc(9px + env(safe-area-inset-top)) 14px 9px 20px", background: "#fff", borderBottom: "1px solid " + BORDER, boxShadow: "0 1px 3px rgba(16,24,40,.04)", position: "sticky", top: 0, zIndex: 50 }}>
+        {SUB_TABS[tab] ? (
+          <button onClick={() => go(lastMain.current)} style={{ display: "flex", alignItems: "center", gap: 6, background: "none", border: "none", padding: 0, minHeight: 44, marginLeft: -8, color: "#1a2332", fontSize: 18, fontWeight: 700 }}>
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#1a73e8" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6" /></svg>{SUB_TABS[tab]}
           </button>
+        ) : <h1 style={{ fontSize: 20, fontWeight: 700, margin: 0 }}>Forward<span style={{ color: "#1a73e8" }}>Fitness</span></h1>}
+        <div style={{ display: "flex", alignItems: "center", gap: 2 }}>
+          {!dbOk && <span style={{ fontSize: 11, color: "#dc2626", fontWeight: 600, marginRight: 4 }}>Offline</span>}
+          <button onClick={() => go("coach")} aria-label="Coach" style={Object.assign({}, headBtn, tab === "coach" ? { color: "#1a73e8" } : null)}>
+            <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" /></svg>
+          </button>
+          <button onClick={() => setPanel("notifications")} aria-label={"Notifications" + (alerts ? ", " + alerts + " new" : "")} style={headBtn}>
+            <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 0 1-3.46 0" /></svg>
+            {alerts > 0 && <span style={{ position: "absolute", top: 5, right: 5, minWidth: 16, height: 16, borderRadius: 8, background: "#ef4444", color: "#fff", boxShadow: "0 0 0 2px #fff", fontSize: 10.5, fontWeight: 800, lineHeight: "16px", padding: "0 4px", textAlign: "center" }}>{alerts > 9 ? "9+" : alerts}</span>}
+          </button>
+          <button onClick={() => go("profile")} aria-label="Profile" style={headBtn}><Avatar person={{ username: (social.state.me && social.state.me.username) || props.login, avatar: profile.avatar }} size={32} /></button>
         </div>
       </header>
 
       <div style={{ padding: "16px 20px" }}>
-        {tab === "workout" && <WorkoutTab userId={USER_ID} workouts={workouts} onSave={saveWorkout} onUpdate={updateWorkout} onDelete={deleteWorkout} flash={flash} startRest={startRest} stopRest={stopRest} restSeconds={profile.restSeconds} onCreateExercise={addCustomExercise} splits={currentSplits} weekSchedule={profile.weekSchedule || []} onSaveSchedule={saveSchedule} onSyncSplit={syncSplitFromWorkout} profile={profile} onSaveProfile={updateProfile} onPost={createPost} />}
-        {tab === "run" && <RunTab flash={flash} />}
+        {tab === "home" && <HomeTab profile={profile} workouts={workouts} splits={currentSplits} weekSchedule={profile.weekSchedule || []} draft={draftSummary(USER_ID, currentSplits)} runDraft={loadRunDraft(USER_ID)} capture={capture} version={foodVersion} social={social} go={go} onGoals={dbOk ? () => setSetup("edit") : null} />}
+        {tab === "workout" && <WorkoutTab intent={intent} onIntentDone={() => setIntent(null)} onTimer={() => go("timer")} onAddSplit={addSplit} onUpdateSplit={updateSplit} onApplyPlan={applyPlan} userId={USER_ID} workouts={workouts} onSave={saveWorkout} onUpdate={updateWorkout} onDelete={deleteWorkout} flash={flash} startRest={startRest} stopRest={stopRest} restSeconds={profile.restSeconds} onCreateExercise={addCustomExercise} splits={currentSplits} weekSchedule={profile.weekSchedule || []} onSaveSchedule={saveSchedule} onSyncSplit={syncSplitFromWorkout} profile={profile} onSaveProfile={updateProfile} onPost={social.createPost} />}
+        {tab === "run" && <RunTab userId={USER_ID} flash={flash} intent={intent} onIntentDone={() => setIntent(null)} onPost={social.createPost} autoPost={!!profile.autoPost} />}
+        {tab === "food" && <FoodTab profile={profile} capture={capture} version={foodVersion} flash={flash} onSaveProfile={updateProfile} onGoals={() => setSetup("edit")} />}
         {tab === "timer" && <StopwatchTab userId={USER_ID} flash={flash} />}
-        {tab === "progress" && <ProgressTab workouts={workouts} weekSchedule={profile.weekSchedule || []} social={social} />}
+        {tab === "progress" && <ProgressTab workouts={workouts} weekSchedule={profile.weekSchedule || []} />}
         {tab === "coach" && <CoachTab userId={USER_ID} workouts={workouts} profile={profile} splits={currentSplits} weekSchedule={profile.weekSchedule || []} />}
-        {tab === "profile" && <ProfileTab login={props.login} profile={profile} workouts={workouts} weekSchedule={profile.weekSchedule || []} onSave={updateProfile} onSignOut={onSignOut} social={social} />}
+        {tab === "profile" && <ProfileTab login={props.login} profile={profile} workouts={workouts} weekSchedule={profile.weekSchedule || []} onSave={updateProfile} onSignOut={onSignOut} social={social} onGoals={() => setSetup("edit")} onSettings={() => setShowSettings(true)} onAlerts={() => setPanel("alerts")} onTimer={() => go("timer")} />}
       </div>
 
       {rest && <RestBar rest={rest} onAdjust={adjustRest} onSkip={stopRest} onOver={restOver} />}
 
       <nav style={{ position: "fixed", bottom: 0, left: "50%", transform: "translateX(-50%)", width: "100%", maxWidth: 520, display: "flex", background: "rgba(255,255,255,.97)", backdropFilter: "saturate(1.6) blur(16px)", WebkitBackdropFilter: "saturate(1.6) blur(16px)", borderTop: "1px solid " + BORDER, boxShadow: "0 -2px 16px rgba(16,24,40,.06)", padding: "4px 0 max(6px,env(safe-area-inset-bottom))", zIndex: 100 }}>
-        {[
-          { id: "workout", label: "Train", d: "M3 12h4l3-9 4 18 3-9h4" },
-          { id: "run", label: "Run", d: "M14.5 6a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM8 21l3-6 3 3v4M6 12l3-3 4 1 3 4 3 1" },
-          { id: "timer", label: "Timer", d: "M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 9v4l2.5 2M10 2h4M12 2v3" },
-          { id: "progress", label: "Progress", d: "M3 20h18M5 16l4-4 4 4 6-8" },
-          { id: "coach", label: "Coach", d: "M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" },
-          { id: "profile", label: "Profile", d: "M20 21a8 8 0 0 0-16 0M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z" },
-        ].map((t) => (
-          <button key={t.id} onClick={() => setTab(t.id)} style={{ flex: 1, height: 54, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 3, background: "none", border: "none", padding: 0, color: tab === t.id ? "#1a73e8" : "#9ca3af" }}>
-            <span style={{ position: "relative", display: "flex" }}>
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={tab === t.id ? 2.2 : 1.5} strokeLinecap="round" strokeLinejoin="round"><path d={t.d} /></svg>
-              {t.id === "progress" && socialState.incoming.length > 0 && <span style={{ position: "absolute", top: -2, right: -6, width: 10, height: 10, borderRadius: "50%", background: "#ef4444", border: "2px solid #fff" }} />}
-            </span>
-            <span style={{ fontSize: 11, fontWeight: tab === t.id ? 600 : 400 }}>{t.label}</span>
-          </button>
-        ))}
+        {MAIN_TABS.map((t) => {
+          const on = tab === t.id;
+          return (
+            <button key={t.id} onClick={() => go(t.id)} aria-current={on ? "page" : undefined} style={{ flex: 1, height: 54, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 3, background: "none", border: "none", padding: 0, color: on ? "#1a73e8" : "#8a94a6" }}>
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={on ? 2.2 : 1.7} strokeLinecap="round" strokeLinejoin="round"><path d={t.d} /></svg>
+              <span style={{ fontSize: 11, fontWeight: on ? 700 : 500 }}>{t.label}</span>
+            </button>
+          );
+        })}
       </nav>
 
-      {showSettings && <SettingsSheet profile={profile} onSave={saveProfile} onClose={() => setShowSettings(false)} onSignOut={onSignOut} splits={currentSplits} onAddSplit={addSplit} onRemoveSplit={removeSplit} onUpdateSplit={updateSplit} onApplyPlan={applyPlan} onCreateExercise={addCustomExercise} />}
+      {showSettings && <SettingsSheet profile={profile} onSave={saveProfile} onClose={() => setShowSettings(false)} splits={currentSplits} onAddSplit={addSplit} onRemoveSplit={removeSplit} onUpdateSplit={updateSplit} onApplyPlan={applyPlan} onCreateExercise={addCustomExercise} />}
+      <MealCapture ref={capture} profile={profile} flash={flash} onSaveProfile={updateProfile} onSaved={() => setFoodVersion((v) => v + 1)} />
+      {panel === "notifications" && <NotificationsSheet social={social} autoPost={profile.autoPost} onAutoPost={(v) => updateProfile({ autoPost: v })} onOpen={openNote} onClose={() => setPanel(null)} />}
+      {panel === "alerts" && <Sheet title="Notifications and Sharing" onClose={() => setPanel(null)}><NotificationSettings social={social} autoPost={profile.autoPost} onAutoPost={(v) => updateProfile({ autoPost: v })} /></Sheet>}
+      {panel === "friends" && <FriendsSheet social={social} onClose={() => setPanel(null)} />}
+      {panel && panel.post && <PostSheet postId={panel.post} social={social} onClose={() => setPanel(null)} />}
+      {setup && <Onboarding first={setup === "first"} answers={setupAnswers()} hasWorkouts={!!(profile.activeSplits || []).length} onDone={finishSetup} onSkip={skipSetup} />}
     </div>
   );
+}
+
+// Settings beyond the original ones. Anything added here is loaded and saved with the profile.
+const EXTRA_SETTINGS = ["goals", "level", "equipment", "liftDays", "runDays", "sex", "age", "heightIn", "carbTarget", "fatTarget", "onboardedAt", "autoPost", "aiFoodOk"];
+const MAIN_TABS = [
+  { id: "home", label: "Home", d: "M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z" },
+  { id: "workout", label: "Lift", d: "M6.5 7v10M17.5 7v10M3 9.5v5M21 9.5v5M6.5 12h11" },
+  { id: "run", label: "Run", d: "M14.5 6a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM8 21l3-6 3 3v4M6 12l3-3 4 1 3 4 3 1" },
+  { id: "food", label: "Food", d: "M4 3v5a3 3 0 0 0 6 0V3M7 3v18M18 21v-7h-3V8c0-2.800 1.200-5 3-5z" },
+  { id: "progress", label: "Progress", d: "M3 20h18M5 16l4-4 4 4 6-8" },
+];
+const SUB_TABS = { coach: "Coach", profile: "Profile", timer: "Timer" };
+const headBtn = { position: "relative", background: "none", border: "none", padding: 0, width: 44, height: 44, color: "#6b7280", display: "flex", alignItems: "center", justifyContent: "center" };
+
+/** The unfinished workout on this phone, for the Home card. */
+function draftSummary(userId, splits) {
+  if (!hasDraft(userId)) return null;
+  const d = readLocal("ff-draft", userId, null);
+  const split = d.splitId ? splits.find((s) => s.id === d.splitId) : null;
+  const sets = d.exercises.reduce((a, ex) => a.concat(ex.sets || []), []);
+  return { name: split ? split.name : "Your Workout", sub: sets.filter((x) => x.done).length + " of " + sets.length + " sets done" };
 }
 
 function exCountLabel(split) {
@@ -1092,7 +929,7 @@ function WorkoutTab(props) {
   const [saving, setSaving] = useState(false);
   const [plates, setPlates] = useState(null); // weight number for plate modal
   const [editing, setEditing] = useState(null); // workout object being edited
-  const [splitsOpen, setSplitsOpen] = useState(false);
+  const [choosing, setChoosing] = useState(false); // the Choose Workout sheet
   const [shareData, setShareData] = useState(null); // finished-workout summary to share
   const [showAllRecent, setShowAllRecent] = useState(false);
   const [startedAt, setStartedAt] = useState(() => { const d = readLocal("ff-draft", USER_ID, null); return (d && d.startedAt) || null; });
@@ -1134,6 +971,16 @@ function WorkoutTab(props) {
     setStartedAt(Date.now());
     setWorkout({ date: today(), exercises: list });
   }
+
+  // Opened from Home with something to do. A workout already in progress always wins.
+  const { intent, onIntentDone } = props;
+  useEffect(() => {
+    if (!intent) return;
+    onIntentDone();
+    if (workout.exercises.length > 0) return;
+    if (intent.type === "split") loadSplit(intent.split);
+    if (intent.type === "choose") setChoosing(true);
+  }, [intent]);
 
   function addExercise(exId) {
     setStartedAt((prev) => prev || Date.now());
@@ -1278,7 +1125,7 @@ function WorkoutTab(props) {
               {todaySplit ? (
                 <button onClick={() => loadSplit(todaySplit)} style={{ width: "100%", textAlign: "left", border: "none", borderRadius: 20, padding: 22, color: "#fff", background: "linear-gradient(135deg,#1a73e8,#0c47b7)", boxShadow: shadowPrimary, display: "flex", alignItems: "center", gap: 16 }}>
                   <span style={{ flex: 1, minWidth: 0 }}>
-                    <span style={{ display: "block", fontSize: 12, fontWeight: 700, letterSpacing: ".06em", opacity: 0.85 }}>TODAY · {todayName.toUpperCase()}</span>
+                    <span style={{ display: "block", fontSize: 12, fontWeight: 700, opacity: 0.85 }}>Today, {todayName}</span>
                     <span style={{ display: "block", fontSize: 26, fontWeight: 800, marginTop: 6 }}>{todaySplit.name}</span>
                     <span style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 10, alignItems: "center" }}>
                       {splitGroups(todaySplit).slice(0, 3).map((g) => <span key={g} style={{ fontSize: 11, fontWeight: 600, background: "rgba(255,255,255,.2)", borderRadius: 6, padding: "3px 9px" }}>{g}</span>)}
@@ -1291,12 +1138,17 @@ function WorkoutTab(props) {
                 </button>
               ) : (
                 <div style={{ borderRadius: 20, padding: 22, background: "#fff", border: "1px solid " + BORDER, boxShadow: shadowSm }}>
-                  <span style={{ display: "block", fontSize: 12, fontWeight: 700, letterSpacing: ".06em", color: "#9ca3af" }}>TODAY · {todayName.toUpperCase()}</span>
+                  <span style={{ display: "block", fontSize: 12, fontWeight: 700, color: "#9ca3af" }}>Today, {todayName}</span>
                   <span style={{ display: "block", fontSize: 24, fontWeight: 800, marginTop: 6, color: "#1a2332" }}>{isRest ? "Rest Day" : "No Workout Scheduled"}</span>
-                  <p style={{ fontSize: 13, color: "#6b7280", marginTop: 8, marginBottom: 14, lineHeight: 1.5 }}>{isRest ? "Recovery is where the growth happens. Take it easy today." : "Pick a split to train, or set up your week."}</p>
-                  <button onClick={() => setSplitsOpen(true)} style={{ background: "#f0f5ff", border: "1px solid #dbe9fd", borderRadius: 12, padding: "11px 18px", color: "#1a73e8", fontSize: 14, fontWeight: 700, minHeight: 44 }}>{isRest ? "Train anyway" : "Choose a workout"}</button>
+                  <p style={{ fontSize: 13, color: "#6b7280", marginTop: 8, marginBottom: 14, lineHeight: 1.5 }}>{isRest ? "Recovery is where the growth happens. Take it easy today." : "Pick any workout, or plan your week below."}</p>
+                  <button onClick={() => setChoosing(true)} style={Object.assign({}, primaryBtn, { minHeight: 50, padding: 14 })}>{isRest ? "Train Anyway" : "Choose Workout"}</button>
                 </div>
               )}
+            </div>
+
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 18 }}>
+              <button onClick={() => setChoosing(true)} style={ghostBtn}>All Workouts</button>
+              <button onClick={props.onTimer} style={ghostBtn}>Timer</button>
             </div>
 
             {/* Strength day from the running plan */}
@@ -1314,42 +1166,6 @@ function WorkoutTab(props) {
               <WeekBoard schedule={weekSchedule} splits={splits} workouts={workouts} tIdx={tIdx} onSaveSchedule={onSaveSchedule} onLoadSplit={loadSplit} splitGroups={splitGroups} />
             )}
 
-            {/* Other workouts (collapsible) */}
-            {(() => {
-              const otherSplits = todaySplit ? splits.filter((s) => s.id !== todaySplit.id) : splits;
-              if (todaySplit && otherSplits.length === 0) return null; // today's split is the only one
-              return (
-                <div style={{ marginBottom: 20 }}>
-                  <button onClick={() => setSplitsOpen(!splitsOpen)} style={{ display: "flex", alignItems: "center", gap: 6, background: "none", border: "none", padding: "6px 0", color: "#6b7280", fontSize: 13, fontWeight: 700, letterSpacing: ".02em" }}>
-                    Other Workouts
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ transform: splitsOpen ? "rotate(180deg)" : "none", transition: "transform .2s" }}><path d="M6 9l6 6 6-6" /></svg>
-                  </button>
-                  {splitsOpen && (
-                    splits.length === 0 ? (
-                      <p style={{ color: "#9ca3af", fontSize: 14, lineHeight: 1.5, marginTop: 8 }}>No workouts yet. Add one or pick a plan from Settings (the gear icon, top right).</p>
-                    ) : (
-                      <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 8 }}>
-                        {otherSplits.map((s) => (
-                          <button key={s.id || s.name} onClick={() => loadSplit(s)} style={{ display: "flex", alignItems: "center", gap: 14, background: "#fff", border: "1px solid " + BORDER, borderRadius: 16, padding: 16, boxShadow: shadowSm, textAlign: "left", width: "100%" }}>
-                            <span style={{ flexShrink: 0, width: 44, height: 44, borderRadius: 12, background: "linear-gradient(180deg,#eaf2fe,#dbe9fd)", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1a73e8" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round"><path d="M6.5 6.5l11 11M21 21l-1-1M3 3l1 1M18 22l4-4M2 6l4-4M3 10l5 5M14 21l7-7" /></svg>
-                            </span>
-                            <span style={{ flex: 1, minWidth: 0 }}>
-                              <span style={{ display: "block", fontSize: 15, fontWeight: 700, color: "#1a2332" }}>{s.name}</span>
-                              <span style={{ display: "flex", gap: 5, flexWrap: "wrap", marginTop: 5, alignItems: "center" }}>
-                                {splitGroups(s).slice(0, 3).map((g) => <span key={g} style={{ fontSize: 11, fontWeight: 600, color: "#6b7280", background: "#f3f4f6", borderRadius: 6, padding: "3px 8px" }}>{g}</span>)}
-                                <span style={{ fontSize: 12, color: "#9ca3af", fontWeight: 500 }}>{exCountLabel(s)}</span>
-                              </span>
-                            </span>
-                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#c7ccd4" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}><path d="M9 18l6-6-6-6" /></svg>
-                          </button>
-                        ))}
-                      </div>
-                    )
-                  )}
-                </div>
-              );
-            })()}
           </>
         );
       })()}
@@ -1443,10 +1259,44 @@ function WorkoutTab(props) {
       })()}
 
       {picker && <Picker inWorkoutIds={inWorkoutIds} onSelect={addExercise} onCreate={onCreateExercise} onClose={() => { setPicker(false); if (workout.exercises.length === 0) setActiveSplitId(null); }} />}
+      {choosing && <ChooseWorkout splits={splits} schedule={weekSchedule} groups={splitGroups} onPick={(x) => { setChoosing(false); loadSplit(x); }} onEmpty={() => { setChoosing(false); setActiveSplitId(null); setPicker(true); }} onAddSplit={props.onAddSplit} onUpdateSplit={props.onUpdateSplit} onApplyPlan={props.onApplyPlan} onCreateExercise={onCreateExercise} onClose={() => setChoosing(false)} />}
       {plates !== null && <PlateModal weight={plates} onClose={() => setPlates(null)} />}
       {editing && <EditWorkoutModal workout={editing} onSave={onUpdate} onDelete={onDelete} onCreateExercise={onCreateExercise} onClose={() => setEditing(null)} />}
       {shareData && <WorkoutShareModal data={shareData} profile={props.profile || {}} onSaveProfile={props.onSaveProfile} onPost={props.onPost} flash={flash} onClose={() => setShareData(null)} />}
     </div>
+  );
+}
+
+// Every way to start a workout: their own, a new one, a ready-made plan, or empty.
+function ChooseWorkout(props) {
+  const { splits, schedule, groups } = props;
+  const [builder, setBuilder] = useState(null); // {} for new, or the workout being edited
+  const [plans, setPlans] = useState(false);
+  return (
+    <>
+      <Sheet title="Choose Workout" onClose={props.onClose} footer={<div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+        <button onClick={() => setBuilder({})} style={ghostBtn}>New Workout</button>
+        <button onClick={() => setPlans(true)} style={ghostBtn}>Browse Plans</button>
+        <button onClick={props.onEmpty} style={Object.assign({}, ghostBtn, { gridColumn: "1 / -1", color: "#1a73e8" })}>Start an Empty Workout</button>
+      </div>}>
+        {splits.length === 0 && <p style={{ fontSize: 14.5, color: "#6b7280", lineHeight: 1.5, margin: "4px 0 12px" }}>No workouts yet. Build one, pick a plan, or start empty and add exercises as you go.</p>}
+        {splits.map((x) => {
+          const days = (schedule || []).map((v, i) => (v === x.id ? DAY_ABBR[i] : null)).filter(Boolean);
+          return (
+            <div key={x.id || x.name} style={{ display: "flex", alignItems: "stretch", border: "1px solid " + BORDER, borderRadius: 16, marginBottom: 8, boxShadow: shadowSm, overflow: "hidden" }}>
+              <button onClick={() => props.onPick(x)} style={{ flex: 1, minWidth: 0, textAlign: "left", background: "#fff", border: "none", padding: "14px 0 14px 16px", color: "#1a2332" }}>
+                <span style={{ display: "block", fontSize: 16, fontWeight: 700 }}>{x.name}</span>
+                <span style={{ display: "block", fontSize: 13, color: "#6b7280", marginTop: 3, lineHeight: 1.4 }}>{[exCountLabel(x), groups(x).slice(0, 3).join(", ")].filter(Boolean).join("  ·  ")}</span>
+                {days.length > 0 && <span style={{ display: "flex", gap: 5, marginTop: 8 }}>{days.map((d) => <span key={d} style={{ fontSize: 11.5, fontWeight: 700, color: "#1a73e8", background: "#eaf2fe", borderRadius: 7, padding: "3px 8px" }}>{d}</span>)}</span>}
+              </button>
+              {x.id && <button onClick={() => setBuilder(x)} aria-label={"Edit " + x.name} style={{ background: "#fff", border: "none", color: "#6b7280", fontSize: 14, fontWeight: 700, padding: "0 16px", minWidth: 60 }}>Edit</button>}
+            </div>
+          );
+        })}
+      </Sheet>
+      {builder && <SplitBuilder initial={builder.id ? builder : undefined} onSave={builder.id ? props.onUpdateSplit : props.onAddSplit} onCreateExercise={props.onCreateExercise} onClose={() => setBuilder(null)} />}
+      {plans && <PlanLibrary onApply={props.onApplyPlan} onClose={() => setPlans(false)} />}
+    </>
   );
 }
 
@@ -1916,7 +1766,7 @@ function SplitBuilder(props) {
 function PlanLibrary(props) {
   const [busyId, setBusyId] = useState(null);
   async function apply(plan) {
-    const yes = await appConfirm({ title: "Load this plan?", message: 'This replaces your home screen workouts with "' + plan.name + '". You can still add or remove workouts after.', confirmLabel: "Load plan", cancelLabel: "Cancel" });
+    const yes = await appConfirm({ title: "Use This Plan?", message: 'This replaces your workouts and your week with "' + plan.name + '". Your history stays.', confirmLabel: "Use Plan", cancelLabel: "Cancel" });
     if (!yes) return;
     setBusyId(plan.id);
     let ok = true;
@@ -1931,7 +1781,7 @@ function PlanLibrary(props) {
           <h2 style={{ fontSize: 18, fontWeight: 700, margin: 0 }}>Workout Plans</h2>
           <button onClick={props.onClose} style={xBtn}>✕</button>
         </div>
-        <p style={{ fontSize: 13, color: "#9ca3af", marginTop: 0, marginBottom: 16, flexShrink: 0 }}>Pick a program. Its sessions load onto your home screen.</p>
+        <p style={{ fontSize: 13, color: "#9ca3af", marginTop: 0, marginBottom: 16, flexShrink: 0 }}>Pick a program. Its workouts go straight onto your week.</p>
         <div style={{ flex: 1, overflowY: "auto" }}>
           {PLANS.map((plan) => (
             <div key={plan.id} style={Object.assign({}, cardStyle, { marginBottom: 12 })}>
@@ -2037,18 +1887,6 @@ function Delta(props) {
 function pctChange(cur, prev) { if (!prev) return cur ? null : 0; return Math.round(((cur - prev) / prev) * 100); }
 
 function ProgressTab(props) {
-  const { workouts, weekSchedule, social } = props;
-  const [view, setView] = useState("you");
-  const pending = social && social.state ? social.state.incoming.length : 0;
-  return (
-    <div>
-      <Segmented value={view} onChange={setView} options={[{ id: "you", label: "You" }, { id: "friends", label: "Friends", badge: pending }]} />
-      {view === "you" ? <YouProgress workouts={workouts} weekSchedule={weekSchedule} /> : <FriendsFeed social={social} />}
-    </div>
-  );
-}
-
-function YouProgress(props) {
   const { workouts, weekSchedule } = props;
   const stats = computeGameStats(workouts, weekSchedule);
   const grid = buildHabitGrid(stats.workoutDays, 10);
@@ -2080,7 +1918,7 @@ function YouProgress(props) {
           <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1a73e8" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 20h18M5 16l4-4 4 4 6-8" /></svg>
         </div>
         <div style={{ fontSize: 18, fontWeight: 800 }}>Your Progress Starts Here</div>
-        <p style={{ fontSize: 14, color: "#6b7280", lineHeight: 1.5, margin: "8px 0 0" }}>Finish your first workout on the Train tab and your charts, records, and streaks show up here.</p>
+        <p style={{ fontSize: 14, color: "#6b7280", lineHeight: 1.5, margin: "8px 0 0" }}>Finish your first workout on the Lift tab and your charts, records, and streaks show up here.</p>
       </div>
     );
   }
@@ -2245,238 +2083,6 @@ function YouProgress(props) {
   );
 }
 
-function prettyShort(dateStr) {
-  const p = String(dateStr || "").split("-").map(Number);
-  if (p.length < 3) return dateStr || "";
-  return new Date(p[0], p[1] - 1, p[2]).toLocaleDateString("en", { month: "short", day: "numeric" });
-}
-
-function Avatar(props) {
-  const size = props.size || 40;
-  const p = props.person || {};
-  const initial = (p.username || "?").charAt(0).toUpperCase();
-  return (
-    <div style={{ width: size, height: size, borderRadius: "50%", background: "#1a2332", flexShrink: 0, overflow: "hidden", display: "flex", alignItems: "center", justifyContent: "center", border: props.ring ? "2px solid #fff" : "none" }}>
-      {p.avatar ? <img src={p.avatar} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <span style={{ fontSize: size * 0.42, fontWeight: 800, color: "#fff" }}>{initial}</span>}
-    </div>
-  );
-}
-
-function FriendsFeed(props) {
-  const social = props.social;
-  const [manage, setManage] = useState(false);
-  const st = social.state;
-  const feed = social.feed;
-  useEffect(() => { social.loadSocial(); social.loadFeed(); }, []);
-
-  return (
-    <div>
-      {st.incoming.length > 0 && (
-        <div style={Object.assign({}, cardStyle, { background: "#f0f5ff", borderColor: "#dbe9fd" })}>
-          <div style={{ fontSize: 14, fontWeight: 800, marginBottom: 8 }}>Friend Requests</div>
-          {st.incoming.map((r) => <RequestRow key={r.id} req={r} social={social} />)}
-        </div>
-      )}
-
-      <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
-        <div style={{ display: "flex", flex: 1, minWidth: 0, alignItems: "center" }}>
-          {st.friends.slice(0, 5).map((f, i) => <div key={f.id} style={{ marginLeft: i ? -10 : 0 }}><Avatar person={f} size={34} ring /></div>)}
-          <span style={{ marginLeft: st.friends.length ? 10 : 0, fontSize: 14, fontWeight: 700, color: "#374151" }}>{st.friends.length ? st.friends.length + (st.friends.length === 1 ? " friend" : " friends") : "No friends yet"}</span>
-        </div>
-        <button onClick={() => setManage(true)} style={{ flexShrink: 0, background: "#1a73e8", color: "#fff", border: "none", borderRadius: 12, padding: "10px 14px", fontSize: 13.5, fontWeight: 700, minHeight: 42, display: "flex", alignItems: "center", gap: 6 }}>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM19 8v6M22 11h-6" /></svg>
-          Add Friends
-        </button>
-      </div>
-
-      {!feed.loaded && feed.loading && <div style={{ textAlign: "center", padding: 30, color: "#9ca3af", fontSize: 14 }}>Loading feed...</div>}
-      {feed.error && <div style={Object.assign({}, cardStyle, { textAlign: "center", color: "#dc2626", fontSize: 14 })}>Could not load the feed. <button onClick={social.loadFeed} style={{ background: "none", border: "none", color: "#1a73e8", fontWeight: 700, fontSize: 14 }}>Retry</button></div>}
-      {feed.loaded && feed.posts.length === 0 && (
-        <div style={Object.assign({}, cardStyle, { padding: 26, textAlign: "center" })}>
-          <div style={{ fontSize: 17, fontWeight: 800 }}>Your Feed Is Quiet</div>
-          <p style={{ fontSize: 14, color: "#6b7280", lineHeight: 1.5, margin: "8px 0 0" }}>{st.friends.length ? "When you or your friends post a finished workout, it shows up here." : "Add friends by username, then post your workouts from the finish screen to see each other's training here."}</p>
-        </div>
-      )}
-      {feed.posts.map((p) => <PostCard key={p.id} post={p} social={social} />)}
-      {feed.loaded && feed.posts.length > 0 && (
-        <button onClick={social.loadFeed} style={{ width: "100%", background: "none", border: "none", color: "#1a73e8", fontSize: 14, fontWeight: 700, padding: "8px 0 4px" }}>{feed.loading ? "Refreshing..." : "Refresh"}</button>
-      )}
-      {manage && <FriendsSheet social={social} onClose={() => setManage(false)} />}
-    </div>
-  );
-}
-
-function RequestRow(props) {
-  const { req, social } = props;
-  const [busy, setBusy] = useState(false);
-  return (
-    <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0" }}>
-      <Avatar person={req.person} size={38} />
-      <span style={{ flex: 1, minWidth: 0, fontSize: 14.5, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>@{req.person.username}</span>
-      <button disabled={busy} onClick={async () => { setBusy(true); await social.removeFriendship(req.id, true); setBusy(false); }} style={{ flexShrink: 0, background: "#fff", color: "#6b7280", border: "1px solid " + BORDER, borderRadius: 10, padding: "8px 12px", fontSize: 13, fontWeight: 700, minHeight: 38 }}>Decline</button>
-      <button disabled={busy} onClick={async () => { setBusy(true); await social.acceptRequest(req.id); setBusy(false); }} style={{ flexShrink: 0, background: "#1a73e8", color: "#fff", border: "none", borderRadius: 10, padding: "8px 14px", fontSize: 13, fontWeight: 700, minHeight: 38 }}>Accept</button>
-    </div>
-  );
-}
-
-function PostCard(props) {
-  const { post, social } = props;
-  const s = post.summary || {};
-  const a = post.author || {};
-  const dur = s.durationSec ? fmtDur(s.durationSec) : "";
-  const meta = [s.date ? prettyShort(s.date) : "", dur, s.location || ""].filter(Boolean).join("  ·  ");
-  const stats = [{ v: s.sets || 0, l: "Sets" }];
-  if (s.vol) stats.push({ v: fmtVolume(s.vol), l: "Volume" });
-  if (s.pct != null && s.pct !== 0) stats.push({ v: (s.pct > 0 ? "+" : "") + s.pct + "%", l: "vs Last" });
-  if (dur) stats.push({ v: dur, l: "Time" });
-  const tiles = stats.slice(0, 4);
-  return (
-    <div style={Object.assign({}, cardStyle, { padding: 0 })}>
-      <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "14px 16px 0" }}>
-        <Avatar person={a} size={40} />
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 14.5, fontWeight: 800 }}>{post.mine ? "You" : "@" + (a.username || "lifter")}</div>
-          <div style={{ fontSize: 12, color: "#9ca3af", marginTop: 1 }}>{relTime(post.created_at)}</div>
-        </div>
-        {post.mine && <button onClick={() => social.deletePost(post)} aria-label="Delete post" style={closeBtn}>✕</button>}
-      </div>
-      <div style={{ padding: "10px 16px 0" }}>
-        <div style={{ fontSize: 19, fontWeight: 800, lineHeight: 1.15 }}>{s.name || "Workout"}</div>
-        {meta && <div style={{ fontSize: 12.5, color: "#6b7280", marginTop: 3 }}>{meta}</div>}
-        {post.caption && <p style={{ fontSize: 14.5, color: "#1a2332", lineHeight: 1.45, margin: "10px 0 0", whiteSpace: "pre-wrap" }}>{post.caption}</p>}
-      </div>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(" + tiles.length + ",1fr)", gap: 8, padding: "12px 16px 0" }}>
-        {tiles.map((x, i) => (
-          <div key={i} style={{ background: "#f7f9fc", borderRadius: 12, padding: "9px 6px", textAlign: "center" }}>
-            <div style={{ fontSize: 16, fontWeight: 800, color: x.l === "vs Last" ? (String(x.v).charAt(0) === "+" ? "#16a34a" : "#dc2626") : "#1a2332" }}>{x.v}</div>
-            <div style={{ fontSize: 10.5, color: "#9ca3af", fontWeight: 700, marginTop: 1 }}>{x.l}</div>
-          </div>
-        ))}
-      </div>
-      {(s.prs || []).length > 0 && (
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 6, padding: "10px 16px 0" }}>
-          {s.prs.map((p, i) => <span key={i} style={{ fontSize: 12, fontWeight: 700, color: "#b45309", background: "#fef3c7", borderRadius: 8, padding: "4px 8px" }}>PR {p.name}{p.weight ? " " + p.weight + "×" + p.reps : ""}</span>)}
-        </div>
-      )}
-      {(s.topLifts || []).length > 0 && (
-        <div style={{ padding: "8px 16px 0" }}>
-          {s.topLifts.slice(0, 4).map((l, i) => (
-            <div key={i} style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 13.5, padding: "6px 0", borderTop: i ? "1px solid #f3f4f6" : "none" }}>
-              <span style={{ fontWeight: 600, color: "#374151", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{l.name}</span>
-              <span style={{ fontWeight: 700, flexShrink: 0 }}>{l.weight ? l.weight + " × " + l.reps : l.sets + " sets"}</span>
-            </div>
-          ))}
-        </div>
-      )}
-      <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px 12px", marginTop: 6, borderTop: "1px solid #f3f4f6" }}>
-        <button onClick={() => social.toggleLike(post)} style={{ display: "flex", alignItems: "center", gap: 7, background: post.liked ? "#fff7ed" : "none", border: "none", borderRadius: 10, padding: "8px 10px", minHeight: 38, color: post.liked ? "#ea580c" : "#6b7280", fontSize: 13.5, fontWeight: 700 }}>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill={post.liked ? "#f97316" : "none"} stroke={post.liked ? "#f97316" : "currentColor"} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z" /></svg>
-          {post.likeCount > 0 ? post.likeCount + " " : ""}Props
-        </button>
-        {post.likers && post.likers.length > 0 && <span style={{ fontSize: 12, color: "#9ca3af", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>from {post.likers.slice(0, 3).join(", ")}{post.likers.length > 3 ? " +" + (post.likers.length - 3) : ""}</span>}
-      </div>
-    </div>
-  );
-}
-
-function FriendsSheet(props) {
-  const social = props.social;
-  const st = social.state;
-  const [q, setQ] = useState("");
-  const [results, setResults] = useState([]);
-  const [searching, setSearching] = useState(false);
-  const [busyId, setBusyId] = useState(null);
-
-  useEffect(() => {
-    const h = cleanUsername(q);
-    if (h.length < 2) { setResults([]); return; }
-    let live = true;
-    setSearching(true);
-    const t = setTimeout(async () => {
-      const r = await social.searchUsers(h);
-      if (live) { setResults(r); setSearching(false); }
-    }, 250);
-    return () => { live = false; clearTimeout(t); };
-  }, [q]);
-
-  function relation(uid) {
-    if (st.friends.some((f) => f.user_id === uid)) return "friend";
-    if (st.outgoing.some((f) => f.person.user_id === uid)) return "sent";
-    if (st.incoming.some((f) => f.person.user_id === uid)) return "incoming";
-    return "none";
-  }
-  async function add(username, uid) { setBusyId(uid); await social.sendFriendRequest(username); setBusyId(null); }
-
-  const smallBtn = { flexShrink: 0, borderRadius: 10, padding: "8px 12px", fontSize: 13, fontWeight: 700, minHeight: 38 };
-  return (
-    <div style={overlay}>
-      <div style={sheet}>
-        <div style={sheetHead}>
-          <h2 style={{ fontSize: 18, fontWeight: 800, margin: 0 }}>Friends</h2>
-          <button onClick={props.onClose} style={xBtn}>✕</button>
-        </div>
-        <div style={{ position: "relative", marginBottom: 12 }}>
-          <span style={{ position: "absolute", left: 14, top: "50%", transform: "translateY(-50%)", fontSize: 16, fontWeight: 600, color: "#9ca3af" }}>@</span>
-          <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by username" autoCapitalize="none" autoCorrect="off" style={Object.assign({}, fieldStyle, { paddingLeft: 30 })} />
-        </div>
-        <div style={{ flex: 1, overflowY: "auto" }}>
-          {cleanUsername(q).length >= 2 && (
-            <div style={{ marginBottom: 16 }}>
-              {searching && <div style={{ fontSize: 13, color: "#9ca3af", padding: "6px 2px" }}>Searching...</div>}
-              {!searching && results.length === 0 && <div style={{ fontSize: 13, color: "#9ca3af", padding: "6px 2px" }}>No one found with that username.</div>}
-              {results.map((u) => {
-                const rel = relation(u.user_id);
-                return (
-                  <div key={u.user_id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: "1px solid #f3f4f6" }}>
-                    <Avatar person={u} size={38} />
-                    <span style={{ flex: 1, minWidth: 0, fontSize: 14.5, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>@{u.username}</span>
-                    {rel === "friend" && <span style={{ fontSize: 12.5, fontWeight: 700, color: "#16a34a" }}>Friends</span>}
-                    {rel === "sent" && <span style={{ fontSize: 12.5, fontWeight: 700, color: "#9ca3af" }}>Requested</span>}
-                    {rel === "incoming" && <button onClick={() => { const r = st.incoming.find((x) => x.person.user_id === u.user_id); if (r) social.acceptRequest(r.id); }} style={Object.assign({}, smallBtn, { background: "#1a73e8", color: "#fff", border: "none" })}>Accept</button>}
-                    {rel === "none" && <button disabled={busyId === u.user_id} onClick={() => add(u.username, u.user_id)} style={Object.assign({}, smallBtn, { background: "#1a73e8", color: "#fff", border: "none" })}>{busyId === u.user_id ? "..." : "Add"}</button>}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-
-          {st.incoming.length > 0 && (
-            <div style={{ marginBottom: 16 }}>
-              <div style={labelStyle}>Requests</div>
-              {st.incoming.map((r) => <RequestRow key={r.id} req={r} social={social} />)}
-            </div>
-          )}
-
-          <div style={{ marginBottom: 16 }}>
-            <div style={labelStyle}>Your Friends ({st.friends.length})</div>
-            {st.friends.length === 0 && <p style={{ fontSize: 13.5, color: "#9ca3af", margin: 0 }}>Search a username above to send a request. Your username is @{st.me ? st.me.username : "..."}, share it so friends can find you.</p>}
-            {st.friends.map((f) => (
-              <div key={f.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: "1px solid #f3f4f6" }}>
-                <Avatar person={f} size={38} />
-                <span style={{ flex: 1, minWidth: 0, fontSize: 14.5, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>@{f.username}</span>
-                <button onClick={async () => { const yes = await appConfirm({ title: "Remove friend?", message: "@" + f.username + " will no longer see your posts, and you won't see theirs.", confirmLabel: "Remove", danger: true }); if (yes) social.removeFriendship(f.id); }} style={Object.assign({}, smallBtn, { background: "#fff", color: "#6b7280", border: "1px solid " + BORDER })}>Remove</button>
-              </div>
-            ))}
-          </div>
-
-          {st.outgoing.length > 0 && (
-            <div>
-              <div style={labelStyle}>Sent</div>
-              {st.outgoing.map((r) => (
-                <div key={r.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: "1px solid #f3f4f6" }}>
-                  <Avatar person={r.person} size={38} />
-                  <span style={{ flex: 1, minWidth: 0, fontSize: 14.5, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>@{r.person.username}</span>
-                  <button onClick={() => social.removeFriendship(r.id, true)} style={Object.assign({}, smallBtn, { background: "#fff", color: "#6b7280", border: "1px solid " + BORDER })}>Cancel</button>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
 // ─── SETTINGS SHEET ───
 function SettingsSheet(props) {
   const p = props.profile;
@@ -2545,7 +2151,6 @@ function SettingsSheet(props) {
           )}
         </div>
         <button onClick={save} style={{ width: "100%", background: "#1a73e8", color: "#fff", border: "none", borderRadius: 12, padding: "16px", fontSize: 15, fontWeight: 700, minHeight: 52, marginTop: 8 }}>Save</button>
-        {props.onSignOut && <button onClick={props.onSignOut} style={{ width: "100%", background: "none", color: "#dc2626", border: "1px solid #fecaca", borderRadius: 12, padding: "14px", fontSize: 14, fontWeight: 700, minHeight: 48, marginTop: 10 }}>Sign Out</button>}
       </div>
       {building && <SplitBuilder onSave={props.onAddSplit} onCreateExercise={props.onCreateExercise} onClose={() => setBuilding(false)} />}
       {editingSplit && <SplitBuilder initial={editingSplit} onSave={props.onUpdateSplit} onCreateExercise={props.onCreateExercise} onClose={() => setEditingSplit(null)} />}
@@ -2637,7 +2242,8 @@ function CoachTab(props) {
   const [runCtx, setRunCtx] = useState("");
   const [hasPlan, setHasPlan] = useState(false);
   const refreshRunCtx = () => loadRunning().then((st) => { setRunCtx(runningCoachContext(st)); setHasPlan(!!(st && st.plan)); }).catch(() => {});
-  useEffect(() => { refreshRunCtx(); }, []);
+  const [foodCtx, setFoodCtx] = useState("");
+  useEffect(() => { refreshRunCtx(); foodCoachContext(profile).then(setFoodCtx).catch(() => {}); }, []);
 
   useEffect(() => {
     writeLocal("ff-chat", USER_ID, messages.filter((m) => m.content).map((m) => ({ role: m.role, content: m.content, sources: m.sources || undefined, proposal: m.proposal || undefined })).slice(-60));
@@ -2668,7 +2274,7 @@ function CoachTab(props) {
         headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
         body: JSON.stringify({
           messages: history.map((m) => ({ role: m.role, content: m.content })),
-          context: (runCtx ? "RUNNING PLAN (from the app's running engine; these numbers are facts):\n" + runCtx + "\n\nLIFTING:\n" : "") + coachContext(workouts, profile, splits, weekSchedule),
+          context: (runCtx ? "RUNNING PLAN (from the app's running engine; these numbers are facts):\n" + runCtx + "\n\nLIFTING:\n" : "") + (foodCtx ? "FOOD:\n" + foodCtx + "\n\n" : "") + coachContext(workouts, profile, splits, weekSchedule),
           today: new Date().toLocaleDateString("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric" }) + " (" + today() + ")",
           runningPlan: hasPlan,
         }),
@@ -2760,8 +2366,7 @@ function CoachTab(props) {
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6.5 6.5h11M6.5 17.5h11M3 9.5v5M21 9.5v5M6.5 4v16M17.5 4v16" /></svg>
           </div>
           <div>
-            <div style={{ fontSize: 17, fontWeight: 800, lineHeight: 1.1 }}>Coach</div>
-            <div style={{ fontSize: 12, color: "#9ca3af", marginTop: 2 }}>{workouts && workouts.length ? "Reads your training log" : "Training, programming, recovery"}</div>
+            <div style={{ fontSize: 15, fontWeight: 700, lineHeight: 1.2 }}>{workouts && workouts.length ? "Reads Your Training Log" : "Training, Food, Recovery"}</div>
           </div>
         </div>
         {messages.length > 0 && (
@@ -3085,6 +2690,15 @@ function ProfileTab(props) {
         ))}
       </div>
 
+      <div style={Object.assign({}, cardStyle, { padding: "0 16px" })}>
+        {[["My Goals", (profile.goals || []).map(goalLabel).join(", ") || "Set what matters most to you", props.onGoals], ["Notifications and Sharing", "Choose what you hear about", props.onAlerts], ["Settings", "Body weight, rest timer, your workouts", props.onSettings], ["Timer", "Laps and past sessions", props.onTimer]].map(([l, sub, fn], i) => (
+          <button key={l} onClick={fn} style={{ display: "flex", alignItems: "center", gap: 12, width: "100%", textAlign: "left", background: "none", border: "none", borderTop: i ? "1px solid #f3f4f6" : "none", padding: "13px 0", minHeight: 60, color: "#1a2332" }}>
+            <span style={{ flex: 1, minWidth: 0 }}><span style={{ display: "block", fontSize: 15.5, fontWeight: 700 }}>{l}</span><span style={{ display: "block", fontSize: 13, color: "#6b7280", marginTop: 1 }}>{sub}</span></span>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#c7ccd4" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M9 18l6-6-6-6" /></svg>
+          </button>
+        ))}
+      </div>
+
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(250px,1fr))", gap: 12, marginBottom: 12 }}>
         <div style={Object.assign({}, cardStyle, { marginBottom: 0 })}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
@@ -3125,12 +2739,6 @@ function ProfileTab(props) {
 function prettyDate(dateStr) {
   const p = dateStr.split("-").map(Number);
   return new Date(p[0], p[1] - 1, p[2]).toLocaleDateString("en", { weekday: "long", month: "long", day: "numeric" });
-}
-function fmtDur(sec) {
-  if (!sec || sec < 1) return "";
-  const m = Math.round(sec / 60);
-  if (m < 60) return m + " min";
-  return Math.floor(m / 60) + "h " + String(m % 60).padStart(2, "0") + "m";
 }
 const SHARE_DEFAULT = { duration: true, location: false, address: false, volume: true, topSets: true, weights: true };
 
@@ -3285,6 +2893,14 @@ function WorkoutShareModal(props) {
     if (ok) setPosted(true);
   }
 
+  // "Post Automatically" is on: share it once, with the same details they chose last time.
+  const autoPosted = useRef(false);
+  useEffect(() => {
+    if (!profile.autoPost || autoPosted.current) return;
+    autoPosted.current = true;
+    postToFriends();
+  }, []);
+
   const toggles = [
     { key: "duration", label: "Duration", disabled: !durText },
     { key: "location", label: "Location", disabled: false },
@@ -3297,7 +2913,7 @@ function WorkoutShareModal(props) {
     <div style={overlay}>
       <div style={Object.assign({}, sheet, { maxWidth: 400 })}>
         <div style={{ textAlign: "center", marginBottom: 8 }}>
-          <div style={{ fontSize: 22, fontWeight: 800 }}>Workout complete</div>
+          <div style={{ fontSize: 22, fontWeight: 800 }}>Workout Complete</div>
           <div style={{ fontSize: 13, color: "#9ca3af", marginTop: 2 }}>Choose what to show, then share it.</div>
         </div>
         <div style={{ flex: 1, overflowY: "auto", padding: "6px 2px" }}>

@@ -2,16 +2,15 @@ import { useState, useEffect, useMemo, useRef } from "react";
 import { cardStyle, fieldStyle, labelStyle, overlay, sheet, sheetHead, xBtn, primaryBtn, shadowSm, shadowPrimary, BORDER } from "../ui/theme";
 import { appConfirm, useScrollLock } from "../ui/confirm";
 import { LineChart, BarChart } from "../ui/components";
+import { ACCENT, INK, MUTED, FAINT, h2, body, ghostBtn, Spinner, Choice, Grid, NumField, TimeFields, Sheet } from "../ui/form";
 import {
   assessGoal, predictRace, trainingPaces, formatClock, formatPace, KM_PER_MI, weeklyLoads, QUALITY_TYPES,
   addDays, daysBetween, weekdayIndex, parseDate, daysSinceLastRun, MARATHON_M, HALF_M, racePace,
 } from "../lib/running";
+import LiveRun, { loadRunDraft, clearRunDraft } from "./LiveRun";
+import { defaultUnits } from "../lib/dates";
 import { loadRunning, createGoalAndPlan, logRun, deleteRun, endGoal, adjustAfterGap, vdotFromAssessment, todayStr, planningLevel, personalizePlan } from "../services/running";
 
-const ACCENT = "#1a73e8";
-const INK = "#1a2332";
-const MUTED = "#6b7280";
-const FAINT = "#9ca3af";
 const DAY_ABBR = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const DAY_FULL = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -22,7 +21,7 @@ const DISTANCES = [
   { id: HALF_M, label: "Half Marathon" },
   { id: MARATHON_M, label: "Marathon" },
 ];
-const TYPE_LABEL = {
+export const TYPE_LABEL = {
   easy: "Easy Run", long: "Long Run", strides: "Easy Run + Strides", threshold: "Threshold", interval: "Intervals",
   repetition: "Fast Reps", "race-pace": "Race Pace", race: "Race Day", "time-trial": "Time Trial", strength: "Strength", rest: "Rest",
 };
@@ -56,71 +55,6 @@ const cap = (t) => (t ? t.charAt(0).toUpperCase() + t.slice(1) : "");
 const toMeters = (v, u) => (u === "mi" ? Number(v) * KM_PER_MI * 1000 : Number(v) * 1000);
 const hms = (h, m, s) => (Number(h) || 0) * 3600 + (Number(m) || 0) * 60 + (Number(s) || 0);
 
-// ─── Small UI pieces ───
-const h2 = { fontSize: 17, fontWeight: 700, margin: 0, color: INK, textWrap: "balance" };
-const body = { fontSize: 14, color: MUTED, lineHeight: 1.5, margin: 0, textWrap: "pretty" };
-const ghostBtn = { width: "100%", background: "#fff", color: "#374151", border: "1px solid " + BORDER, borderRadius: 14, padding: "14px", fontSize: 15, fontWeight: 700, minHeight: 50 };
-
-function Spinner() {
-  return <div style={{ width: 26, height: 26, border: "3px solid #eaeef3", borderTopColor: ACCENT, borderRadius: "50%", animation: "spin .7s linear infinite", margin: "0 auto" }} />;
-}
-
-function Choice(props) {
-  const on = props.selected;
-  return (
-    <button type="button" onClick={props.onClick} style={{ width: "100%", textAlign: props.center ? "center" : "left", background: on ? "#f0f5ff" : "#fff", border: "1.5px solid " + (on ? ACCENT : BORDER), borderRadius: 14, padding: props.compact ? "12px 10px" : "14px 16px", minHeight: props.compact ? 46 : 56, boxShadow: on ? "0 0 0 3px rgba(26,115,232,.12)" : shadowSm, color: INK }}>
-      <div style={{ fontSize: 15, fontWeight: 700, color: on ? ACCENT : INK }}>{props.label}</div>
-      {props.sub && <div style={{ fontSize: 13, color: MUTED, marginTop: 3, lineHeight: 1.4, textWrap: "pretty" }}>{props.sub}</div>}
-    </button>
-  );
-}
-
-function Grid(props) {
-  return <div style={{ display: "grid", gridTemplateColumns: "repeat(" + (props.cols || 2) + ",minmax(0,1fr))", gap: props.gap || 10 }}>{props.children}</div>;
-}
-
-function NumField(props) {
-  return (
-    <label style={{ display: "block", minWidth: 0 }}>
-      {props.label && <div style={{ fontSize: 12, fontWeight: 600, color: FAINT, marginBottom: 6 }}>{props.label}</div>}
-      <div style={{ position: "relative" }}>
-        <input type="number" inputMode={props.decimal ? "decimal" : "numeric"} min="0" step={props.decimal ? "0.01" : "1"} value={props.value} placeholder={props.placeholder} onChange={(e) => props.onChange(e.target.value)} style={Object.assign({}, fieldStyle, { padding: props.suffix ? "14px 44px 14px 14px" : "14px", fontWeight: 600, fontVariantNumeric: "tabular-nums" })} />
-        {props.suffix && <span style={{ position: "absolute", right: 14, top: "50%", transform: "translateY(-50%)", color: FAINT, fontSize: 14, fontWeight: 600, pointerEvents: "none" }}>{props.suffix}</span>}
-      </div>
-    </label>
-  );
-}
-
-function TimeFields(props) {
-  const v = props.value;
-  const set = (k) => (x) => props.onChange(Object.assign({}, v, { [k]: x }));
-  return (
-    <Grid cols={props.hours ? 3 : 2} gap={8}>
-      {props.hours && <NumField label="Hours" value={v.h} onChange={set("h")} placeholder="0" />}
-      <NumField label="Minutes" value={v.m} onChange={set("m")} placeholder="0" />
-      <NumField label="Seconds" value={v.s} onChange={set("s")} placeholder="00" />
-    </Grid>
-  );
-}
-
-function Sheet(props) {
-  const bodyRef = useRef(null);
-  useScrollLock(true);
-  useEffect(() => { if (bodyRef.current) bodyRef.current.scrollTop = 0; }, [props.scrollKey]);
-  return (
-    <div style={Object.assign({}, overlay, { alignItems: "flex-end", padding: 0 })} onClick={props.onClose}>
-      <div onClick={(e) => e.stopPropagation()} style={Object.assign({}, sheet, { borderRadius: "22px 22px 0 0", maxWidth: 520, maxHeight: "calc(var(--vv-h, 100dvh) - 24px - env(safe-area-inset-top))", paddingBottom: "max(20px, env(safe-area-inset-bottom))", animation: "slideUp .28s cubic-bezier(.22,1,.36,1)" })}>
-        <div style={sheetHead}>
-          <h2 style={{ fontSize: 18, fontWeight: 700, margin: 0 }}>{props.title}</h2>
-          <button onClick={props.onClose} style={xBtn} aria-label="Close">✕</button>
-        </div>
-        <div ref={bodyRef} style={{ flex: 1, minHeight: 0, overflowY: "auto", overscrollBehavior: "contain", WebkitOverflowScrolling: "touch", margin: "0 -4px", padding: "0 4px" }}>{props.children}</div>
-        {props.footer && <div style={{ paddingTop: 12 }}>{props.footer}</div>}
-      </div>
-    </div>
-  );
-}
-
 // ─── Main tab ───
 export default function RunTab(props) {
   const [state, setState] = useState(null);
@@ -132,6 +66,8 @@ export default function RunTab(props) {
   const [showPlan, setShowPlan] = useState(false);
   const [busy, setBusy] = useState(false);
   const [personalizing, setPersonalizing] = useState(false);
+  const [live, setLive] = useState(false);
+  const [recorded, setRecorded] = useState(null); // a GPS run waiting to be saved
   const [limitNote, setLimitNote] = useState(""); // why the AI didn't adjust this plan
 
   // After setup, the AI coach personalizes the code-built plan in the background.
@@ -152,12 +88,28 @@ export default function RunTab(props) {
   }
   useEffect(() => { refresh(); }, []);
 
+  // Opened from Home with something to do.
+  const { intent, onIntentDone } = props;
+  useEffect(() => {
+    if (intent && intent.type === "live" && error) { onIntentDone(); setLive(true); }
+    if (!state || !intent) return;
+    onIntentDone();
+    if (intent.type === "live") setLive(true);
+    if (intent.type === "goal") setSetup(true);
+    if (intent.type === "log") setLogFor(state.sessions.find((s) => s.id === intent.sessionId) || null);
+  }, [state, intent, error]);
+
   if (error && !state) {
+    // No connection is no reason not to run. The recording waits on the phone until it can be saved.
     return (
+      <div>
+      <StartRunCard draft={loadRunDraft(props.userId)} units={defaultUnits()} onStart={() => setLive(true)} />
+      {live && <LiveRun userId={props.userId} units={defaultUnits()} onClose={() => setLive(false)} onFinish={() => { setLive(false); props.flash("Your run is kept on this phone. Finish saving it when you're back online."); }} />}
       <div style={Object.assign({}, cardStyle, { padding: 28, textAlign: "center" })}>
         <div style={h2}>Your Running Plan Didn't Load</div>
         <p style={Object.assign({}, body, { margin: "8px 0 18px" })}>Check your connection and try again. Nothing you logged is lost.</p>
         <button onClick={refresh} style={primaryBtn}>Try Again</button>
+      </div>
       </div>
     );
   }
@@ -165,18 +117,49 @@ export default function RunTab(props) {
 
   const setupView = setup && <RunSetup previous={state.goal} onClose={() => setSetup(false)} onDone={async () => { setSetup(false); await refresh(); window.scrollTo({ top: 0, behavior: "smooth" }); props.flash("Your plan is ready"); personalize(); }} />;
 
+  const units = (state.goal && state.goal.setup && state.goal.setup.units) || defaultUnits();
+  const draft = loadRunDraft(props.userId);
+  const liveSession = state.sessions.find((s) => s.date === todayStr() && s.type !== "strength" && s.type !== "rest" && s.status === "planned") || null;
+
+  async function removeRun(r) {
+    const yes = await appConfirm({ title: "Delete Run?", message: state.plan ? "It's removed from your log. Plan changes it caused stay in place." : "It's removed from your log.", confirmLabel: "Delete", danger: true });
+    if (!yes) return;
+    try { await deleteRun(r.id); await refresh(); } catch (e) { props.flash("Could not delete run", "err"); }
+  }
+  async function saveRun(run, sessionId) {
+    const session = state.sessions.find((s) => s.id === sessionId);
+    const out = await logRun(state, run, sessionId);
+    if (recorded) clearRunDraft(props.userId); // only once it's safely saved
+    setRecorded(null);
+    setLogFor(undefined);
+    const post = { name: session ? TYPE_LABEL[session.type] : run.isRace ? "Race" : "Run", date: run.date, distanceM: run.distanceM, durationS: run.durationS, units };
+    let posted = false;
+    if (props.autoPost) posted = await props.onPost(post, "", out.run.id, "run");
+    setResult(Object.assign({ units, distanceM: run.distanceM, durationS: run.durationS, hasPlan: !!state.plan, post, posted }, out));
+    refresh();
+  }
+  const startCard = <StartRunCard draft={draft} units={units} onStart={() => setLive(true)} onLog={() => setLogFor(null)} />;
+  const sheets = (
+    <>
+      {live && <LiveRun userId={props.userId} units={units} session={liveSession} sessionText={liveSession ? TYPE_LABEL[liveSession.type] + (liveSession.distance_m ? ", " + dist(Number(liveSession.distance_m), units) : "") + ". " + sessionSummary(liveSession, units) : ""} onClose={() => setLive(false)} onFinish={(rec, s) => { setRecorded(rec); setLive(false); setLogFor(s); }} />}
+      {logFor !== undefined && <LogRunSheet session={logFor} recorded={recorded} sessions={state.sessions} units={units} today={todayStr()} onClose={() => { setLogFor(undefined); setRecorded(null); }} onSave={saveRun} />}
+      {result && <ResultSheet result={result} onPost={props.onPost} onClose={() => setResult(null)} />}
+      {setupView}
+    </>
+  );
+
   if (!state.goal || !state.plan) {
     return (
       <div>
+        {startCard}
         <RunEmpty onStart={() => setSetup(true)} runs={state.runs} />
-        {state.runs.length > 0 && <RecentRuns runs={state.runs} units="km" onDelete={async (r) => { await deleteRun(r.id); refresh(); }} />}
-        {setupView}
+        {state.runs.length > 0 && <RecentRuns runs={state.runs} units={units} onDelete={removeRun} />}
+        {sheets}
       </div>
     );
   }
 
   const { goal, plan, sessions, runs, estimates, changes } = state;
-  const units = (goal.setup && goal.setup.units) || "km";
   const vdot = Number(plan.current_vdot);
   const paces = plan.paces && plan.paces.easy ? plan.paces : trainingPaces(vdot);
   const today = todayStr();
@@ -216,6 +199,7 @@ export default function RunTab(props) {
           <button onClick={() => setLimitNote("")} style={ghostBtn}>Got It</button>
         </div>
       )}
+      {startCard}
       <GoalHero goal={goal} vdot={vdot} today={today} planStart={planStart} measured={estimates.some((e) => e.source !== "setup" && e.created_at >= goal.created_at) || !(goal.setup && goal.setup.assessment && goal.setup.assessment.kind === "new")} />
       {showGap && (
         <div style={Object.assign({}, cardStyle, { borderColor: "#fde68a", background: "#fffbeb" })}>
@@ -236,11 +220,7 @@ export default function RunTab(props) {
       <WeekCard sessions={sessions} runs={runs} today={today} units={units} planStart={planStart} goalDate={goal.goal_date} onOpen={setOpenSession} onShowPlan={() => setShowPlan(true)} />
       <PacesCard paces={paces} units={units} vdot={vdot} goalM={goalM} />
       <TrendsCard estimates={estimates} runs={runs} units={units} />
-      <RecentRuns runs={runs} units={units} onDelete={async (r) => {
-        const yes = await appConfirm({ title: "Delete Run?", message: "It's removed from your log. Plan changes it caused stay in place.", confirmLabel: "Delete", danger: true });
-        if (!yes) return;
-        try { await deleteRun(r.id); await refresh(); } catch (e) { props.flash("Could not delete run", "err"); }
-      }} />
+      <RecentRuns runs={runs} units={units} onDelete={removeRun} />
       <ChangesCard changes={changes} />
       <Grid>
         <button onClick={() => setSetup(true)} style={ghostBtn}>Change Goal</button>
@@ -249,15 +229,19 @@ export default function RunTab(props) {
       <p style={Object.assign({}, body, { fontSize: 12, color: FAINT, textAlign: "center", margin: "16px 8px 4px" })}>Your coach isn't a doctor. Chest pain, fainting, unusual breathlessness or pain that changes how you run means stop and get checked.</p>
 
       {openSession && <SessionSheet session={openSession} units={units} paces={paces} vdot={vdot} goal={goal} today={today} onClose={() => setOpenSession(null)} onLog={() => { const s = openSession; setOpenSession(null); setLogFor(s); }} />}
-      {logFor !== undefined && <LogRunSheet session={logFor} sessions={sessions} units={units} today={today} onClose={() => setLogFor(undefined)} onSave={async (run, sessionId) => {
-        const out = await logRun(state, run, sessionId);
-        setLogFor(undefined);
-        setResult(Object.assign({ units, distanceM: run.distanceM, durationS: run.durationS }, out));
-        refresh();
-      }} />}
-      {result && <ResultSheet result={result} onClose={() => setResult(null)} />}
       {showPlan && <PlanSheet sessions={sessions} units={units} today={today} planStart={planStart} goalDate={goal.goal_date} onClose={() => setShowPlan(false)} onOpen={(s) => { setShowPlan(false); setOpenSession(s); }} />}
-      {setupView}
+      {sheets}
+    </div>
+  );
+}
+
+// ─── Start a run ───
+function StartRunCard(props) {
+  const d = props.draft;
+  return (
+    <div style={Object.assign({}, cardStyle, { padding: 12, display: "flex", gap: 8 })}>
+      <button onClick={props.onStart} style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", justifyContent: "center", gap: 9, background: "linear-gradient(180deg,#fb8b3c,#ea580c)", color: "#fff", border: "none", borderRadius: 14, minHeight: 56, fontSize: 16.5, fontWeight: 800, boxShadow: "0 2px 6px rgba(234,88,12,.25), 0 8px 20px rgba(234,88,12,.18)" }}><RunIcon size={21} color="#fff" />{d ? "Resume Run, " + dist(d.track.distanceM, props.units) : "Start Run"}</button>
+      {!d && props.onLog && <button onClick={props.onLog} style={Object.assign({}, ghostBtn, { width: "auto", flex: "0 0 38%", minHeight: 56 })}>Log a Run</button>}
     </div>
   );
 }
@@ -352,7 +336,7 @@ function TodayCard(props) {
       ) : (
         <div>
           <div style={{ fontSize: 24, fontWeight: 800, marginTop: 4 }}>{lift ? "Strength Day" : "Rest Day"}</div>
-          <p style={Object.assign({}, body, { marginTop: 4 })}>{lift ? "No run today. Heavy lower body on the Train tab keeps your stride strong." : "Recovery is where the fitness happens."}{next ? " Next up: " + TYPE_LABEL[next.type] + " on " + DAY_FULL[weekdayIndex(next.date)] + "." : ""}</p>
+          <p style={Object.assign({}, body, { marginTop: 4 })}>{lift ? "No run today. Heavy lower body on the Lift tab keeps your stride strong." : "Recovery is where the fitness happens."}{next ? " Next up: " + TYPE_LABEL[next.type] + " on " + DAY_FULL[weekdayIndex(next.date)] + "." : ""}</p>
           <button onClick={props.onLogOther} style={Object.assign({}, ghostBtn, { marginTop: 14 })}>Log a Run Anyway</button>
         </div>
       )}
@@ -360,7 +344,7 @@ function TodayCard(props) {
   );
 }
 
-function sessionSummary(s, units) {
+export function sessionSummary(s, units) {
   const st = s.structure || {};
   if (s.type === "race") return "Goal pace " + (s.target_pace ? paceRange(s.target_pace, units) : "");
   if (s.type === "time-trial") return "All-out " + dist(st.testM || 3000, units) + " test after an easy warm-up";
@@ -581,7 +565,7 @@ function SessionSheet(props) {
         <div style={{ fontSize: 12, color: FAINT, fontWeight: 600, marginBottom: 4 }}>Why This Run</div>
         <p style={Object.assign({}, body, { color: "#374151" })}>{s.purpose || "Part of your plan."}</p>
         {swapped && <p style={Object.assign({}, body, { marginTop: 8, color: "#b45309" })}>This replaced a {TYPE_LABEL[swapped] ? TYPE_LABEL[swapped].toLowerCase() : "hard"} session so you can recover.</p>}
-        {s.type === "strength" && <p style={Object.assign({}, body, { marginTop: 8 })}>Log it on the Train tab: squats or deadlifts, lunges, calf raises and a few box jumps.</p>}
+        {s.type === "strength" && <p style={Object.assign({}, body, { marginTop: 8 })}>Log it on the Lift tab: squats or deadlifts, lunges, calf raises and a few box jumps.</p>}
       </div>
     </Sheet>
   );
@@ -591,9 +575,10 @@ function SessionSheet(props) {
 function LogRunSheet(props) {
   const { units, today, sessions } = props;
   const planned = props.session;
-  const [date, setDate] = useState(planned && planned.date <= today ? planned.date : today);
-  const [distance, setDistance] = useState(planned && planned.distance_m && planned.type !== "race" ? String(Math.round((units === "mi" ? planned.distance_m / 1000 / KM_PER_MI : planned.distance_m / 1000) * 100) / 100) : planned && planned.type === "race" ? String(Math.round((units === "mi" ? planned.distance_m / 1000 / KM_PER_MI : planned.distance_m / 1000) * 100) / 100) : "");
-  const [time, setTime] = useState({ h: "", m: "", s: "" });
+  const rec = props.recorded;
+  const [date, setDate] = useState(!rec && planned && planned.date <= today ? planned.date : today);
+  const [distance, setDistance] = useState(rec ? (rec.distanceM / 1000 / (units === "mi" ? KM_PER_MI : 1)).toFixed(2) : planned && planned.distance_m && planned.type !== "race" ? String(Math.round((units === "mi" ? planned.distance_m / 1000 / KM_PER_MI : planned.distance_m / 1000) * 100) / 100) : planned && planned.type === "race" ? String(Math.round((units === "mi" ? planned.distance_m / 1000 / KM_PER_MI : planned.distance_m / 1000) * 100) / 100) : "");
+  const [time, setTime] = useState(rec ? { h: rec.durationS >= 3600 ? String(Math.floor(rec.durationS / 3600)) : "", m: String(Math.floor((rec.durationS % 3600) / 60)), s: String(rec.durationS % 60).padStart(2, "0") } : { h: "", m: "", s: "" });
   const [rpe, setRpe] = useState(null);
   const [pain, setPain] = useState("none");
   const [notes, setNotes] = useState("");
@@ -608,7 +593,7 @@ function LogRunSheet(props) {
   const isTest = match && match.type === "time-trial";
   // A time trial is logged as just the all-out part, so prefill the test distance.
   useEffect(() => {
-    if (isTest && match.structure && match.structure.testM) setDistance(String(Math.round((units === "mi" ? match.structure.testM / 1000 / KM_PER_MI : match.structure.testM / 1000) * 100) / 100));
+    if (isTest && !rec && match.structure && match.structure.testM) setDistance(String(Math.round((units === "mi" ? match.structure.testM / 1000 / KM_PER_MI : match.structure.testM / 1000) * 100) / 100));
     if (isTest) setIsRace(true);
   }, [isTest]);
   const distanceM = toMeters(distance, units);
@@ -627,6 +612,7 @@ function LogRunSheet(props) {
     setSaving(true);
     try {
       await props.onSave({
+        source: rec ? "gps" : "manual", route: rec ? rec.route : null, splits: rec ? rec.splits : null,
         date, distanceM: Math.round(distanceM), durationS, rpe, pain, notes: notes.trim(), isRace,
         workPaceSPerKm: quality && wp > 0 ? (units === "mi" ? wp / KM_PER_MI : wp) : null,
       }, match ? match.id : null);
@@ -637,7 +623,8 @@ function LogRunSheet(props) {
   }
 
   return (
-    <Sheet title="Log Run" onClose={props.onClose} footer={<button disabled={saving} onClick={save} style={Object.assign({}, primaryBtn, { opacity: saving ? 0.6 : 1 })}>{saving ? "Saving..." : "Save Run"}</button>}>
+    <Sheet title={rec ? "Save Your Run" : "Log Run"} onClose={props.onClose} footer={<button disabled={saving} onClick={save} style={Object.assign({}, primaryBtn, { opacity: saving ? 0.6 : 1 })}>{saving ? "Saving..." : "Save Run"}</button>}>
+      {rec && rec.gapS > 30 && <div style={{ background: "#fffbeb", color: "#92400e", borderRadius: 12, padding: "10px 14px", fontSize: 13.5, lineHeight: 1.45, marginBottom: 14 }}>GPS dropped out for {formatClock(rec.gapS)}, probably while your phone was locked. Fix the distance if it looks short.</div>}
       {match && <div style={{ background: "#f0f5ff", color: ACCENT, borderRadius: 12, padding: "10px 14px", fontSize: 14, fontWeight: 600, marginBottom: 14 }}>Counts as {DAY_FULL[weekdayIndex(match.date)]}'s {TYPE_LABEL[match.type].toLowerCase()}</div>}
       <Grid>
         <NumField label={(isRace ? "Race or Test Distance (" : "Distance (") + units + ")"} decimal value={distance} onChange={setDistance} placeholder="5" />
@@ -693,6 +680,14 @@ function ResultSheet(props) {
   const pace = r.durationS / (r.distanceM / 1000);
   const items = (r.actions || []).map((a) => a.reason);
   const notes = Array.from(new Set((r.adjustments || []).map((a) => a.note)));
+  const [caption, setCaption] = useState("");
+  const [posted, setPosted] = useState(r.posted);
+  const [posting, setPosting] = useState(false);
+  async function post() {
+    setPosting(true);
+    if (await props.onPost(r.post, caption, r.run.id, "run")) setPosted(true);
+    setPosting(false);
+  }
   return (
     <Sheet title="Run Saved" onClose={props.onClose} footer={<button onClick={props.onClose} style={primaryBtn}>Done</button>}>
       <Grid>
@@ -707,10 +702,15 @@ function ResultSheet(props) {
       </Grid>
       {r.newVdot && <div style={{ marginTop: 14, background: "#f0fdf4", color: "#15803d", borderRadius: 14, padding: "14px 16px", fontSize: 15, fontWeight: 700 }}>New fitness: {r.newVdot.toFixed(1)}. Your paces are updated.</div>}
       <div style={{ marginTop: 16 }}>
+        {!posted && <input value={caption} onChange={(e) => setCaption(e.target.value.slice(0, 500))} placeholder="Add a caption (optional)" aria-label="Caption" style={Object.assign({}, fieldStyle, { padding: "12px 14px", marginBottom: 8 })} />}
+        <button onClick={post} disabled={posted || posting} style={Object.assign({}, ghostBtn, posted ? { background: "#f0fdf4", color: "#16a34a", borderColor: "#bbf7d0" } : { background: INK, color: "#fff" })}>{posted ? "Posted to Friends" : posting ? "Posting..." : "Post to Friends"}</button>
+        {!posted && <p style={{ fontSize: 12.5, color: FAINT, margin: "8px 2px 0", lineHeight: 1.4 }}>Friends see your distance, time and pace. Your route is never shared.</p>}
+      </div>
+      {r.hasPlan && <div style={{ marginTop: 18 }}>
         <div style={Object.assign({}, labelStyle, { marginBottom: 6 })}>From Your Coach</div>
         {items.length ? items.map((t, i) => <p key={i} style={Object.assign({}, body, { color: "#374151", padding: "8px 0", borderTop: i ? "1px solid #f3f4f6" : "none" })}>{t}</p>) : <p style={Object.assign({}, body, { color: "#374151" })}>Right on plan. Keep stacking runs like this.</p>}
         {notes.length > 0 && <p style={Object.assign({}, body, { marginTop: 8 })}>Plan updated: {notes.join(". ")}.</p>}
-      </div>
+      </div>}
     </Sheet>
   );
 }
