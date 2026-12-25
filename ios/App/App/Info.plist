@@ -62,9 +62,9 @@
 	<key>UIUserInterfaceStyle</key>
 	<string>Light</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Forward Fitness uses your location to suggest nearby places, like your gym, when you add one to a workout you share.</string>
+	<string>Forward Fitness uses your location to record the distance, pace and route of your runs, and to suggest nearby places, like your gym, when you add one to a workout you share.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Forward Fitness uses the camera when you take a profile photo.</string>
+	<string>Forward Fitness uses the camera when you take a photo of a meal to estimate its calories, or a profile photo.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Forward Fitness saves your workout image to your photos when you choose Save Image.</string>
 </dict>
