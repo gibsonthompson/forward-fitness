@@ -38,6 +38,7 @@ Current status, open decisions and next steps: @docs/HANDOFF.md (update it at th
 - **Build 13 (December 26)** adds End Workout, clears the card when the app is swiped away, and shares straight to Instagram and Messages. Stories wait on a Meta app ID.
 - **Build 14 (December 26)** turns on Instagram and Facebook Story sharing (Meta app ID added). Friends' alerts now have their Apple key on the server.
 - **Build 15 (December 26)** fixes the street map, which never loaded on any iPhone before this build, and redesigns the Run tab and live run screen. The route maker is built but hidden until `GEOAPIFY_API_KEY` is in Vercel.
+- **Build 16 (December 26)** steadies the GPS and lines runs up with the exact street, with the street's name on the live map. Never tried on a real run.
 - **Next native round:** Apple Watch. On hold, Gibson has no watch to test with.
 - **The `ios/` folder exists** (Swift packages, iPhone only, portrait, 1.0.0 build 1). Run `npm run cap:sync` after every change to the app, before building in Xcode.
 - **The Mac is on macOS 27.3.1 with Xcode 27.3** in Applications. Don't run the iPhone simulator, it overloads this Mac.

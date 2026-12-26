@@ -18,6 +18,8 @@
 - **Voice:** each mile or km is read out, over music and with the phone locked. `RunTally.swift` counts natively with the same rules as `addPoint()` in `runTracker.js`, because iOS can freeze the page. Change both together. `RunVoice.swift` speaks. This is why Info.plist has the `audio` background mode.
 - **Elevation, pace chart and splits** (`src/screens/RunDetail.jsx`): tap any run in Recent Runs. Climb is in `iron_runs.elevation_gain_m`, chart samples in `splits.profile`. Runs from before build 6 have no charts.
 
+**Added in build 16 (December 26), not yet tried on a phone:** steadier GPS (`PointSmoother.swift`) and drawing the run along the exact street, with its name (`src/lib/roads.js`). Details in `docs/HANDOFF.md`.
+
 **Not built:** spoken workout steps ("Interval 3 of 5"), streets behind the route on the share card.
 
 **Goal:** Strava-quality run recording inside Forward Fitness. That means a live GPS route on a map, distance, time, pace, splits and a clean saved run. After that comes an Apple Watch app. Recorded runs feed the running coach (see `docs/running-coach.md`).

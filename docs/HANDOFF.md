@@ -75,6 +75,14 @@ Read this after `CLAUDE.md`, `docs/MASTER-CONTEXT.md` and `docs/AUDIT.md`. The m
 - **Route maker** (`src/screens/RouteMaker.jsx`, `api/route.js`, `server/routes.js`, `src/lib/routeGuide.js`): hidden until `GEOAPIFY_API_KEY` is in Vercel. Geoapify instead of OpenRouteService, whose free plan appears to exclude commercial apps. Free Geoapify is 3,000 credits a day, about 40 or more requests, and needs the credit line shown. Their terms and FAQ differ slightly on production use, so confirm with them before launch. 10 requests a day per person.
 - Loop shapes were tried on real streets (city and suburb) through a public test server. **Never run against Geoapify itself.** Off-route warnings show on screen only, not by voice. Saved routes stay on the phone.
 
+**December 26 (build 16): precise GPS and streets.**
+- `ios/App/App/PointSmoother.swift` steadies each fix before it's stored, using the speed and direction iOS measures. The page, voice and card all count the same points. In simulation, distance error under trees went from 10% too long to about 1%, and downtown from 72% to about 2%. Browsers don't have this.
+- `src/lib/roads.js` works out which street the runner is on (Viterbi map matching), `src/services/roads.js` reads the streets from OpenFreeMap, `src/ui/useStreets.js` joins them for `RouteMap` (`snap`). **It only changes what's drawn.** Distance and the saved route stay as measured. Off the road, in a park or on a track with no path on the map, the measured line is drawn.
+- Simulated on real streets with normal GPS error, about 99% of the line landed on the right street. Among tall buildings it was 73 to 96%.
+- The live map is closer (zoom 16.8), and a soft circle shows how far off the phone says it could be, from 10 m.
+- `kCLLocationAccuracyBestForNavigation` uses more battery. Measure it on a real run.
+- Never tried on a phone.
+
 **December 26, keys:**
 - `APNS_KEY` and `APNS_KEY_ID` are Vercel secrets (Production). Apple accepts the key. No iPhone has registered yet (`iron_push_devices` is empty), so no alert has ever been delivered.
 - **AI is still down.** The replaced `ANTHROPIC_API_KEY` works but isn't scoped to a workspace, and Anthropic refuses every request with a 400 that says so. It needs a key created inside a workspace.
@@ -102,7 +110,7 @@ Read this after `CLAUDE.md`, `docs/MASTER-CONTEXT.md` and `docs/AUDIT.md`. The m
 | Website redesign | **Paused.** Waiting on photo picks and copy direction |
 | Split the rest of `App.jsx` | Partly done. Still 3,429 lines |
 
-Tests: `npm test` runs Vitest, 309 tests, all passing. Streaks, records and the share summary are still untested because they live in `App.jsx`.
+Tests: `npm test` runs Vitest, 337 tests, all passing. Streaks, records and the share summary are still untested because they live in `App.jsx`.
 
 ---
 

@@ -61,7 +61,7 @@ Sharing and friends support those two. The destination is a premium iPhone app w
 | Share card, photo editor, photos on posts | Built December 25. Instagram and Facebook Story buttons go live in build 14 |
 | Lock-screen alerts | Built, and the Apple push key is in Vercel (December 26). Never delivered to a real phone |
 | iOS project (`ios/` folder) | **Build 1 uploaded to TestFlight** December 25. Not yet tried on a device |
-| GPS run tracking | **Built, including with the phone locked** (build 3), with a street map, voice and elevation (build 6). Never tried on a real run |
+| GPS run tracking | **Built, including with the phone locked** (build 3), with a street map, voice and elevation (build 6), and lined up with the exact street (build 16). Never tried on a real run |
 | AI running routes | **Built December 26, hidden** until `GEOAPIFY_API_KEY` is in Vercel. Never run against the real service |
 | Live Activity (lock screen cards) | **Built December 25** (build 7), seen on Gibson's iPhone. Build 10 is light and runs the whole workout from the lock screen |
 | Apple Health | **Built December 26** (build 8). Never tried on a phone |
