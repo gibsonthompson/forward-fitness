@@ -30,7 +30,8 @@ Current status, open decisions and next steps: @docs/HANDOFF.md (update it at th
 - **Build 4 (December 25)** adds invite links, hides scroll bars and fixes the profile photo button.
 - **Build 5 (December 25)** adds lock-screen alerts (rest timer on the phone, friends through Apple), the photo share editor and photos on posts. Friends' alerts need `APNS_KEY` and `APNS_KEY_ID` in Vercel first.
 - **Build 6 (December 25)** adds a street map, spoken mile updates, elevation, splits and charts to runs.
-- **Next native round:** Live Activity, then Apple Health and Apple Watch.
+- **Build 7 (December 25)** adds lock screen cards (Live Activity) for workouts and runs, with Set Done and Skip Rest buttons.
+- **Next native round:** Apple Health, then Apple Watch.
 - **The `ios/` folder exists** (Swift packages, iPhone only, portrait, 1.0.0 build 1). Run `npm run cap:sync` after every change to the app, before building in Xcode.
 - **The Mac is on macOS 27.3.1 with Xcode 27.3** in Applications. Don't run the iPhone simulator, it overloads this Mac.
 
@@ -116,6 +117,7 @@ The full build order is in `docs/MASTER-CONTEXT.md` section 7. In short: fix the
 | `src/lib/progression.js`, `src/lib/lifting.js` | Lifting goals, targets and starting estimates |
 | `src/lib/sets.js`, `src/lib/rest.js` | What counts as a set and what gets saved, and the rest timer. Use `workSets()` for every stat |
 | `src/lib/running/` | Running engine. Pure functions with tests |
+| `ios/App/Live/`, `ios/App/Shared/` | Lock screen cards. `Shared` is compiled into both the app and the `Live` extension |
 | `src/services/` | Supabase calls for running, the Timer and signup |
 | `src/ui/` | Theme, shared components, confirm dialog |
 | `supabase/` | Migrations and the `ff-signup` edge function |

@@ -25,7 +25,13 @@ Read this after `CLAUDE.md`, `docs/MASTER-CONTEXT.md` and `docs/AUDIT.md`. The m
 
 **December 25, sixth session (build 6):** street map, spoken mile updates, climb, splits and charts on runs. Details at the top of `docs/run-tracking.md`. The `iron_run_elevation` migration is live. Swift and JavaScript counted the same simulated 8 km run identically. Never tried on a phone.
 
-**Next:** AI routes (needs an OpenRouteService key), Live Activity, Apple Health, Apple Watch, friend profiles and leaderboard, plus the launch list in `docs/MASTER-CONTEXT.md` section 6.
+**December 25, seventh session (build 7): lock screen cards.** iOS 17 and newer.
+- The workout card shows the exercise, set, weight, reps and rest, with **Set Done** and **Skip Rest**. The page sends every remaining set (`src/lib/liveCard.js`), so Swift can move on by itself while the page is asleep (`WorkoutCard.swift`). Taps wait on the phone until the page takes them (`src/services/liveCard.js`), and until then the phone refuses new cards from the page, so a tap can't be overwritten. The page is still the one true record.
+- The run card is updated by `RunLocationPlugin.swift` from `RunTally`, every 5 seconds.
+- The extension is a second target, `Live`, bundle ID `app.forwardfitness.live`. **Raise `CURRENT_PROJECT_VERSION` in both targets** (four places).
+- Checked: tap logic natively on the Mac, the real card views drawn on the Mac, the whole flow in a browser with a fake phone. **Never seen on an iPhone.**
+
+**Next:** Apple Health, Apple Watch, AI routes (needs an OpenRouteService key), friend profiles and leaderboard, plus the launch list in `docs/MASTER-CONTEXT.md` section 6.
 
 **Last session (December 24):** full audit, the Pro plan added (`docs/PRO-PLAN.md`), and AI usage limits built. The `iron_ai_usage` migration is live in Supabase. The code was pushed the same day.
 
