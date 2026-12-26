@@ -27,6 +27,8 @@ import { createAccount } from "./services/signup";
 import { defaultTarget, cleanTarget, targetLabel, estimateStartWeight, guessGroup, titleCase } from "./lib/lifting";
 import { installViewportVars } from "./ui/theme";
 import { recommend, plannedSets, workSetsOf } from "./lib/progression";
+import { workoutCard, applyTaps } from "./lib/liveCard";
+import { showWorkoutCard, setCardRest, endWorkoutCard, watchCard } from "./services/liveCard";
 import { workSets, bestSet, getLast, toggleSet, nextSet, cleanExercises } from "./lib/sets";
 import { restSecondsFrom, newRest, restLeft, adjustedRest, saveRest, loadRest } from "./lib/rest";
 import { readLocal, writeLocal, clearLocal, claimOldData, hasDraft, signInName, signOutNotice } from "./lib/localData";
@@ -382,6 +384,7 @@ export default function App() {
     let opened = false; // true once we know who was signed in when the app opened
     const enter = (s) => {
       if (s) claimOldData(s.user.id, !opened);
+      else endWorkoutCard(); // signed out: nobody's workout stays on the lock screen
       opened = true;
       if (active) setSession(s);
     };
@@ -526,7 +529,20 @@ function Main(props) {
     clearLocal("ff-chat", USER_ID);
   }
 
-  useEffect(() => { saveRest(rest, USER_ID); setRestAlert(rest); }, [rest, USER_ID]);
+  useEffect(() => { saveRest(rest, USER_ID); setRestAlert(rest); setCardRest(rest); }, [rest, USER_ID]);
+  // Sets ticked and rests skipped on the lock screen while the app was asleep.
+  const [draftVersion, setDraftVersion] = useState(0); // reloads the workout screen from the saved copy
+  useEffect(() => {
+    if (!hasDraft(USER_ID)) endWorkoutCard();
+    const stop = watchCard(USER_ID, (r) => {
+      if (r.taps.length && hasDraft(USER_ID)) {
+        writeLocal("ff-draft", USER_ID, applyTaps(readLocal("ff-draft", USER_ID, null), r.taps));
+        setDraftVersion((v) => v + 1);
+      }
+      if (r.restTouched) setRest(r.rest && r.rest.endsAt > Date.now() ? r.rest : null);
+    });
+    return stop;
+  }, [USER_ID]);
   async function startRest(seconds) {
     const r = newRest(seconds, Date.now());
     setRest(r);
@@ -834,7 +850,7 @@ function Main(props) {
 
       <div style={{ padding: "16px 20px" }}>
         {tab === "home" && <HomeTab profile={profile} workouts={workouts} splits={currentSplits} weekSchedule={profile.weekSchedule || []} draft={draftSummary(USER_ID, currentSplits)} runDraft={loadRunDraft(USER_ID)} capture={capture} version={foodVersion} social={social} go={go} onGoals={dbOk ? () => setSetup("edit") : null} />}
-        {tab === "workout" && <WorkoutTab intent={intent} onIntentDone={() => setIntent(null)} onTimer={() => go("timer")} onAddSplit={addSplit} onUpdateSplit={updateSplit} onApplyPlan={applyPlan} userId={USER_ID} workouts={workouts} onSave={saveWorkout} onUpdate={updateWorkout} onDelete={deleteWorkout} flash={flash} startRest={startRest} stopRest={stopRest} restSeconds={profile.restSeconds} onCreateExercise={addCustomExercise} splits={currentSplits} weekSchedule={profile.weekSchedule || []} onSaveSchedule={saveSchedule} onSyncSplit={syncSplitFromWorkout} profile={profile} onSaveProfile={updateProfile} onPost={social.createPost} />}
+        {tab === "workout" && <WorkoutTab key={draftVersion} intent={intent} onIntentDone={() => setIntent(null)} onTimer={() => go("timer")} onAddSplit={addSplit} onUpdateSplit={updateSplit} onApplyPlan={applyPlan} userId={USER_ID} workouts={workouts} onSave={saveWorkout} onUpdate={updateWorkout} onDelete={deleteWorkout} flash={flash} startRest={startRest} stopRest={stopRest} restSeconds={profile.restSeconds} onCreateExercise={addCustomExercise} splits={currentSplits} weekSchedule={profile.weekSchedule || []} onSaveSchedule={saveSchedule} onSyncSplit={syncSplitFromWorkout} profile={profile} onSaveProfile={updateProfile} onPost={social.createPost} />}
         {tab === "run" && <RunTab userId={USER_ID} flash={flash} intent={intent} onIntentDone={() => setIntent(null)} onPost={social.createPost} autoPost={!!profile.autoPost} handle={(social.state.me && social.state.me.username) || profile.username} />}
         {tab === "food" && <FoodTab profile={profile} capture={capture} version={foodVersion} flash={flash} onSaveProfile={updateProfile} onGoals={() => setSetup("edit")} />}
         {tab === "timer" && <StopwatchTab userId={USER_ID} flash={flash} />}
@@ -958,6 +974,14 @@ function WorkoutTab(props) {
   useEffect(() => {
     if (workout.exercises.length > 0) writeLocal("ff-draft", USER_ID, Object.assign({}, workout, { splitId: activeSplitId, startedAt }));
   }, [workout, activeSplitId, startedAt]);
+  const openedAt = useRef(Date.now()); // for old saved workouts with no start time
+  useEffect(() => {
+    if (!workout.exercises.length) { endWorkoutCard(); return; }
+    const split = activeSplitId ? splits.find((s) => s.id === activeSplitId) : null;
+    // The same goal as the greyed-out reps on each set.
+    const goalOf = (exId, s) => { const t = targetFor(exId).t; return s.goal || recommend(findEx(exId), workouts, t).repGoal || t.repLow; };
+    showWorkoutCard(workoutCard({ owner: USER_ID, name: split ? split.name : "Your Workout", startedAt: startedAt || openedAt.current, exercises: workout.exercises, restSeconds, goalOf, nameOf: (id) => { const e = findEx(id); return e ? e.name : "Exercise"; } }));
+  }, [workout, activeSplitId, startedAt, restSeconds]);
 
   // Sets and rep range for an exercise: the workout's saved target, or a research-based default.
   function targetFor(exId, splitArg) {

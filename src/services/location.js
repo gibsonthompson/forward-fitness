@@ -1,6 +1,7 @@
 // Where GPS points come from. The iPhone app uses its own recorder, which keeps going with the phone
 // locked (ios/App/App/RunLocationPlugin.swift). Browsers use the web one, which stops when it locks.
 import { Capacitor, registerPlugin } from '@capacitor/core'
+import { elapsedS } from '../lib/runTracker'
 
 const RunLocation = registerPlugin('RunLocation')
 /** Build 2 and older of the iPhone app don't have the recorder, so check for it. */
@@ -20,7 +21,7 @@ const problem = (kind) => ({ kind, message: MESSAGES[kind] })
  * onPoints([{ lat, lon, t, acc }]) in time order, onError({ kind, message }).
  * Returns:
  *   ready            promise of { continued }. True when the phone was still recording this run.
- *   setRecording(on, voice, track) on while the run clock is going. voice: say each mile or km.
+ *   setRecording(on, voice, track, units) on while the run clock is going. voice: say each mile or km.
  *   flush()          resolves once every point so far has been handed over
  *   stop()
  */
@@ -80,7 +81,10 @@ function startNative(after, onPoints, onError) {
 
   return {
     ready,
-    setRecording: (on, voice, track) => { RunLocation.setRecording({ on, voice: !!voice, track: on && track ? tally(track) : null }).catch((e) => console.warn('location', e)) },
+    setRecording: (on, voice, track, units) => {
+      const card = track ? { unit: units, clockStart: track.startedAt + track.pausedMs, elapsedS: elapsedS(track, Date.now()), distanceM: track.distanceM, movingS: track.movingS } : null
+      RunLocation.setRecording({ on, voice: !!voice, track: on && track ? tally(track) : null, card }).catch((e) => console.warn('location', e))
+    },
     // Never hold up the Finish button for long.
     flush: () => Promise.race([ready.then(pull), new Promise((r) => setTimeout(r, 4000))]),
     stop() {

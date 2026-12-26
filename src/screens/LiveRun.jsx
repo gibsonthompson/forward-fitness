@@ -85,7 +85,7 @@ export default function LiveRun(props) {
   }, [attempt]);
 
   const going = !!track && !track.pausedAt;
-  useEffect(() => { gps.current.setRecording(going, voice, ref.current); }, [going, attempt, voice]);
+  useEffect(() => { gps.current.setRecording(going, voice, ref.current, units); }, [going, attempt, voice]);
   const splitCount = track ? track.splits.length : 0;
   const spoken = useRef(splitCount); // splits from before a reload were already read out
   useEffect(() => { if (splitCount > spoken.current && voice) say(splitSpeech(ref.current)); spoken.current = splitCount; }, [splitCount]);

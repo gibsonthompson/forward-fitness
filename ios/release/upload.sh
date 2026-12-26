@@ -13,6 +13,7 @@ xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -configuration Rele
 # An unsigned archive has no entitlements, so stamp them on or the export drops push alerts.
 APP="$OUT/FF.xcarchive/Products/Applications/App.app"
 for f in "$APP"/Frameworks/*; do codesign -f -s - "$f"; done
+for x in "$APP"/PlugIns/*.appex; do codesign -f -s - "$x"; done
 codesign -f -s - --entitlements ios/App/App/App.entitlements "$APP"
 xcodebuild -exportArchive -archivePath "$OUT/FF.xcarchive" -exportPath "$OUT/up" \
   -exportOptionsPlist ios/release/ExportOptions.plist -allowProvisioningUpdates

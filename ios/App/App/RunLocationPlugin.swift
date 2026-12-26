@@ -25,12 +25,17 @@ class RunLocationPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate 
     private var tally: RunTally?
     private var speaks = false
     private lazy var voice = RunVoice()
+    private let cards = OneAtATime()
+    private var cardClock: (unit: String, start: Double)? // for the lock screen card, while recording
+    private var cardSentAt = Date.distantPast
     private lazy var log: PointLog = {
         let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         return PointLog(url: folder.appendingPathComponent("run-points.csv"))
     }()
 
     override func load() {
+        // Left over from a run the app was closed in the middle of. The page brings it back if it reopens.
+        if #available(iOS 17.0, *) { cards.run { await LiveCards.endRun() } }
         NotificationCenter.default.addObserver(self, selector: #selector(cameBack), name: UIApplication.didBecomeActiveNotification, object: nil)
     }
 
@@ -60,11 +65,13 @@ class RunLocationPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate 
         let on = call.getBool("on") ?? false
         let speaks = call.getBool("voice") ?? false
         let track = call.getObject("track")
+        let card = call.getObject("card")
         DispatchQueue.main.async {
             // If the page reloaded mid-run, this count is ahead of the page's, so keep it.
             if on, !self.recording || self.tally == nil { self.tally = track.flatMap { RunTally($0) } }
             if !on { self.tally = nil }
             self.speaks = speaks
+            self.startCard(card, paused: !on)
             self.recording = on
             self.applyBackground()
             call.resolve()
@@ -85,6 +92,8 @@ class RunLocationPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate 
             self.recording = false
             self.tally = nil
             self.voice.stop()
+            self.cardClock = nil
+            if #available(iOS 17.0, *) { self.cards.run { await LiveCards.endRun() } }
             self.applyBackground()
             self.manager?.stopUpdatingLocation()
             call.resolve()
@@ -96,6 +105,24 @@ class RunLocationPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate 
             self.log.clear()
             call.resolve()
         }
+    }
+
+    /// card: what the page shows right now. The clock ticks on the card by itself.
+    private func startCard(_ o: [String: Any]?, paused: Bool) {
+        func num(_ k: String) -> Double { return (o?[k] as? NSNumber)?.doubleValue ?? 0 }
+        guard let o = o, let unit = o["unit"] as? String else { cardClock = nil; return }
+        cardClock = (unit, num("clockStart"))
+        // After a reload mid-run, this count is ahead of the page's.
+        sendCard(distanceM: max(num("distanceM"), tally?.distanceM ?? 0), movingS: max(num("movingS"), tally?.movingS ?? 0), pausedAt: paused ? num("elapsedS") : nil)
+    }
+
+    private func sendCard(distanceM: Double, movingS: Double, pausedAt: Double?) {
+        guard #available(iOS 17.0, *), let c = cardClock else { return }
+        cardSentAt = Date()
+        let distance = distanceM / (c.unit == "mi" ? 1609.344 : 1000)
+        let pace = distanceM >= 50 && movingS > 0 ? Int((movingS / distance).rounded()) : nil
+        let state = RunAttributes.ContentState(distance: (distance * 100).rounded(.down) / 100, pace: pace.flatMap { $0 < 3600 ? $0 : nil }, clockStart: Date(timeIntervalSince1970: c.start / 1000), pausedAt: pausedAt)
+        cards.run { await LiveCards.showRun(state, unit: c.unit) }
     }
 
     private func makeManager() -> CLLocationManager {
@@ -155,6 +182,7 @@ class RunLocationPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate 
             log.append(p)
             if recording, tally?.add(p) == true, speaks, let t = tally { voice.say(t.speech) }
         }
+        if recording, let t = tally, Date().timeIntervalSince(cardSentAt) >= 5 { sendCard(distanceM: t.distanceM, movingS: t.movingS, pausedAt: nil) }
         // No need to wake a page nobody can see. cameBack() tells it when they return.
         if UIApplication.shared.applicationState != .background { notifyListeners("points", data: [:]) }
     }
@@ -169,6 +197,7 @@ class RunLocationPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate 
 class AppViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(RunLocationPlugin())
+        bridge?.registerPluginInstance(LiveCardPlugin())
         webView?.scrollView.showsVerticalScrollIndicator = false
         webView?.scrollView.showsHorizontalScrollIndicator = false
     }
