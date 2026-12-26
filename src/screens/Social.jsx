@@ -8,6 +8,8 @@ import { fmtVolume, relTime, prettyShort, fmtDur } from "../lib/format";
 import { formatClock, formatPace, KM_PER_MI } from "../lib/running";
 import { noteText } from "../lib/noteText";
 import { alertStatus, askForAlerts } from "../services/alerts";
+import { loadBlocks, unblockPerson } from "../services/friends";
+import { BoardCard } from "./Leaderboard";
 
 export function Avatar(props) {
   const size = props.size || 40;
@@ -36,6 +38,8 @@ export function FriendsFeed(props) {
           {st.incoming.map((r) => <RequestRow key={r.id} req={r} social={social} />)}
         </div>
       )}
+
+      <BoardCard social={social} version={props.version} />
 
       <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
         <div style={{ display: "flex", flex: 1, minWidth: 0, alignItems: "center" }}>
@@ -75,8 +79,7 @@ function RequestRow(props) {
   const [busy, setBusy] = useState(false);
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0" }}>
-      <Avatar person={req.person} size={38} />
-      <span style={{ flex: 1, minWidth: 0, fontSize: 14.5, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>@{req.person.username}</span>
+      <PersonLink social={social} person={req.person} />
       <button disabled={busy} onClick={async () => { setBusy(true); await social.removeFriendship(req.id, true); setBusy(false); }} style={{ flexShrink: 0, background: "#fff", color: "#6b7280", border: "1px solid " + BORDER, borderRadius: 10, padding: "8px 12px", fontSize: 13, fontWeight: 700, minHeight: 38 }}>Decline</button>
       <button disabled={busy} onClick={async () => { setBusy(true); await social.acceptRequest(req.id); setBusy(false); }} style={{ flexShrink: 0, background: "#1a73e8", color: "#fff", border: "none", borderRadius: 10, padding: "8px 14px", fontSize: 13, fontWeight: 700, minHeight: 38 }}>Accept</button>
     </div>
@@ -90,7 +93,7 @@ function runTiles(s) {
   return t;
 }
 
-function PostCard(props) {
+export function PostCard(props) {
   const { post, social } = props;
   const s = post.summary || {};
   const a = post.author || {};
@@ -107,11 +110,14 @@ function PostCard(props) {
   return (
     <div style={Object.assign({}, cardStyle, { padding: 0 })}>
       <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "14px 16px 0" }}>
-        <Avatar person={a} size={40} />
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 14.5, fontWeight: 800 }}>{post.mine ? "You" : "@" + (a.username || "lifter")}</div>
-          <div style={{ fontSize: 12, color: "#9ca3af", marginTop: 1 }}>{relTime(post.created_at)}</div>
-        </div>
+        <button onClick={() => a.user_id && social.openProfile(a)} style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 10, background: "none", border: "none", padding: 0, textAlign: "left", color: INK }}>
+          <Avatar person={a} size={40} />
+          <span style={{ minWidth: 0 }}>
+            <span style={{ display: "block", fontSize: 14.5, fontWeight: 800, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{post.mine ? "You" : "@" + (a.username || "lifter")}</span>
+            <span style={{ display: "block", fontSize: 12, color: "#9ca3af", marginTop: 1 }}>{relTime(post.created_at)}</span>
+          </span>
+        </button>
+        {!post.mine && a.user_id && <button onClick={() => social.openReport({ kind: "post", target: post.id, person: a })} aria-label="Report post" style={Object.assign({}, closeBtn, { minWidth: 40, color: "#9ca3af" })}><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /></svg></button>}
         {post.mine && <button onClick={async () => { if (await social.deletePost(post) && props.onDeleted) props.onDeleted(); }} aria-label="Delete post" style={closeBtn}>✕</button>}
       </div>
       <div style={{ padding: "10px 16px 0" }}>
@@ -143,6 +149,7 @@ function PostCard(props) {
           ))}
         </div>
       )}
+      {!post.mine && !isRun && post.workout_id && <div style={{ padding: "10px 16px 4px" }}><SaveWorkout post={post} social={social} /></div>}
       <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px 12px", marginTop: 6, borderTop: "1px solid #f3f4f6" }}>
         <button onClick={() => { if (props.onLike) props.onLike(); social.toggleLike(post); }} style={{ display: "flex", alignItems: "center", gap: 7, background: post.liked ? "#fff7ed" : "none", border: "none", borderRadius: 10, padding: "8px 10px", minHeight: 38, color: post.liked ? "#ea580c" : "#6b7280", fontSize: 13.5, fontWeight: 700 }}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill={post.liked ? "#f97316" : "none"} stroke={post.liked ? "#f97316" : "currentColor"} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z" /></svg>
@@ -162,6 +169,23 @@ function PostCard(props) {
         </button>
       )}
     </div>
+  );
+}
+
+function SaveWorkout(props) {
+  const [state, setState] = useState("idle"); // idle, busy, done
+  return (
+    <button disabled={state !== "idle"} onClick={async () => { setState("busy"); setState((await props.social.copyWorkout(props.post)) ? "done" : "idle"); }} style={{ width: "100%", background: state === "done" ? "#f0fdf4" : "#f0f5ff", color: state === "done" ? "#15803d" : ACCENT, border: "none", borderRadius: 12, minHeight: 44, fontSize: 14, fontWeight: 700 }}>{state === "busy" ? "Saving..." : state === "done" ? "Saved to Your Workouts" : "Save This Workout"}</button>
+  );
+}
+
+/** Avatar and name that open the person's profile. */
+function PersonLink(props) {
+  return (
+    <button onClick={() => props.social.openProfile(props.person)} style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 10, background: "none", border: "none", padding: 0, minHeight: 44, textAlign: "left", color: INK }}>
+      <Avatar person={props.person} size={38} />
+      <span style={{ minWidth: 0, fontSize: 14.5, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>@{props.person.username}</span>
+    </button>
   );
 }
 
@@ -218,8 +242,7 @@ export function FriendsSheet(props) {
                 const rel = relation(u.user_id);
                 return (
                   <div key={u.user_id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: "1px solid #f3f4f6" }}>
-                    <Avatar person={u} size={38} />
-                    <span style={{ flex: 1, minWidth: 0, fontSize: 14.5, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>@{u.username}</span>
+                    <PersonLink social={social} person={u} />
                     {rel === "friend" && <span style={{ fontSize: 12.5, fontWeight: 700, color: "#16a34a" }}>Friends</span>}
                     {rel === "sent" && <span style={{ fontSize: 12.5, fontWeight: 700, color: "#9ca3af" }}>Requested</span>}
                     {rel === "incoming" && <button onClick={() => { const r = st.incoming.find((x) => x.person.user_id === u.user_id); if (r) social.acceptRequest(r.id); }} style={Object.assign({}, smallBtn, { background: "#1a73e8", color: "#fff", border: "none" })}>Accept</button>}
@@ -242,9 +265,8 @@ export function FriendsSheet(props) {
             {st.friends.length === 0 && <p style={{ fontSize: 13.5, color: "#9ca3af", margin: 0 }}>Search a username above, or share your invite link. Your username is @{st.me ? st.me.username : "..."}.</p>}
             {st.friends.map((f) => (
               <div key={f.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: "1px solid #f3f4f6" }}>
-                <Avatar person={f} size={38} />
-                <span style={{ flex: 1, minWidth: 0, fontSize: 14.5, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>@{f.username}</span>
-                <button onClick={async () => { const yes = await appConfirm({ title: "Remove friend?", message: "@" + f.username + " will no longer see your posts, and you won't see theirs.", confirmLabel: "Remove", danger: true }); if (yes) social.removeFriendship(f.id); }} style={Object.assign({}, smallBtn, { background: "#fff", color: "#6b7280", border: "1px solid " + BORDER })}>Remove</button>
+                <PersonLink social={social} person={f} />
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#c7ccd4" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}><path d="M9 18l6-6-6-6" /></svg>
               </div>
             ))}
           </div>
@@ -254,8 +276,7 @@ export function FriendsSheet(props) {
               <div style={labelStyle}>Sent</div>
               {st.outgoing.map((r) => (
                 <div key={r.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: "1px solid #f3f4f6" }}>
-                  <Avatar person={r.person} size={38} />
-                  <span style={{ flex: 1, minWidth: 0, fontSize: 14.5, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>@{r.person.username}</span>
+                  <PersonLink social={social} person={r.person} />
                   <button onClick={() => social.removeFriendship(r.id, true)} style={Object.assign({}, smallBtn, { background: "#fff", color: "#6b7280", border: "1px solid " + BORDER })}>Cancel</button>
                 </div>
               ))}
@@ -319,9 +340,9 @@ export function PostSheet(props) {
           {post.comments.length === 0 && <p style={{ fontSize: 14, color: FAINT, margin: "4px 0 8px" }}>No comments yet. Say something nice.</p>}
           {post.comments.map((c) => (
             <div key={c.id} style={{ display: "flex", gap: 10, padding: "9px 0" }}>
-              <Avatar person={c.author} size={34} />
+              <button onClick={() => c.author.user_id && social.openProfile(c.author)} aria-label={"Open @" + c.author.username} style={{ background: "none", border: "none", padding: 0, alignSelf: "flex-start" }}><Avatar person={c.author} size={34} /></button>
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 13, color: FAINT }}><strong style={{ color: INK, fontSize: 14 }}>{c.mine ? "You" : "@" + c.author.username}</strong>  {relTime(c.created_at)}</div>
+                <div style={{ fontSize: 13, color: FAINT }}><strong style={{ color: INK, fontSize: 14 }}>{c.mine ? "You" : "@" + c.author.username}</strong>  {relTime(c.created_at)}{!c.mine && c.author.user_id && <button onClick={() => social.openReport({ kind: "comment", target: c.id, person: c.author })} style={{ background: "none", border: "none", color: FAINT, fontSize: 13, fontWeight: 600, padding: "6px 10px", margin: "-6px 0" }}>Report</button>}</div>
                 <div style={{ fontSize: 14.5, lineHeight: 1.45, marginTop: 2, overflowWrap: "anywhere" }}>{c.body}</div>
               </div>
               {(c.mine || post.mine) && <button onClick={() => remove(c)} aria-label="Delete comment" style={Object.assign({}, closeBtn, { fontSize: 15, minWidth: 40, justifyContent: "center" })}>✕</button>}
@@ -368,8 +389,30 @@ export function NotificationSettings(props) {
       {failed && <div style={{ textAlign: "center" }}><p style={{ fontSize: 14, color: MUTED }}>Couldn't load your settings.</p><button onClick={load} style={ghostBtn}>Try Again</button></div>}
       {!failed && !social.prefs && <div style={{ padding: 30 }}><Spinner /></div>}
       {social.prefs && PREFS.map(([k, label, sub]) => <Toggle key={k} label={label} sub={sub} on={social.prefs[k]} onChange={(v) => social.savePref(k, v)} />)}
-      <div style={Object.assign({}, labelStyle, { margin: "20px 0 0" })}>Sharing</div>
+      <div style={Object.assign({}, labelStyle, { margin: "20px 0 0" })}>What Friends See</div>
+      {social.prefs && <Toggle label="My Stats" sub="Totals, best lifts and training calendar" on={social.prefs.share_stats} onChange={(v) => social.savePref("share_stats", v)} />}
+      {social.prefs && <Toggle label="Leaderboards" sub="Show me in friends' weekly rankings" on={social.prefs.on_leaderboards} onChange={(v) => social.savePref("on_leaderboards", v)} />}
       <Toggle label="Post Automatically" sub="Share every workout and run you finish" on={!!autoPost} onChange={onAutoPost} />
+      <Blocked social={social} />
+    </div>
+  );
+}
+
+function Blocked(props) {
+  const [list, setList] = useState([]);
+  const load = () => loadBlocks().then((r) => setList(r || [])).catch((e) => console.warn("blocks", e));
+  useEffect(() => { load(); }, []);
+  if (!list.length) return null;
+  return (
+    <div>
+      <div style={Object.assign({}, labelStyle, { margin: "20px 0 4px" })}>Blocked</div>
+      {list.map((p) => (
+        <div key={p.user_id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0" }}>
+          <Avatar person={p} size={38} />
+          <span style={{ flex: 1, minWidth: 0, fontSize: 14.5, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>@{p.username}</span>
+          <button onClick={() => unblockPerson(p.user_id).then(load).catch(() => appConfirm({ title: "Couldn't Unblock", message: "Check your connection and try again.", confirmLabel: "OK" }))} style={{ background: "#fff", color: MUTED, border: "1px solid " + BORDER, borderRadius: 10, padding: "8px 12px", fontSize: 13, fontWeight: 700, minHeight: 40 }}>Unblock</button>
+        </div>
+      ))}
     </div>
   );
 }

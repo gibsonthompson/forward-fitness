@@ -20,6 +20,9 @@ import HomeTab from "./screens/HomeTab";
 import FoodTab, { MealCapture } from "./screens/FoodTab";
 import { loadRunDraft, runInterrupted } from "./screens/LiveRun";
 import RunTab from "./screens/RunTab";
+import FriendProfile, { ReportSheet } from "./screens/FriendProfile";
+import { loadPostPlan } from "./services/friends";
+import { planFromPost } from "./lib/leaderboard";
 import StopwatchTab from "./screens/StopwatchTab";
 import { loadRunning, runningCoachContext, todayRunnerStrength, markRunnerStrengthDone, RUNNER_STRENGTH } from "./services/running";
 import ProposalCard from "./screens/ProposalCard";
@@ -514,7 +517,15 @@ function Main(props) {
     window.scrollTo(0, 0);
   }
 
+  const [person, setPerson] = useState(null); // whose profile is open: { p, n }, where n reopens it from the top
+  const [report, setReport] = useState(null);
   const social = useSocial({ userId: USER_ID, login: props.login, flash, profile, updateProfile, ready: !loading, onOpenPost: (id) => setPanel(id ? { post: id } : "notifications") });
+  Object.assign(social, {
+    openProfile: (p) => setPerson((old) => ({ p, n: old ? old.n + 1 : 0 })),
+    openReport: setReport,
+    openPrivacy: () => { setPerson(null); setPanel("alerts"); },
+    copyWorkout,
+  });
 
   // Unfinished workouts and unsent Timer sessions stay on the phone for this account only.
   // The Coach chat is deleted.
@@ -758,6 +769,21 @@ function Main(props) {
     if (ok) flash("Split added");
     return ok;
   }
+  /** Save a friend's posted workout as one of your own. */
+  async function copyWorkout(post) {
+    let plan;
+    try { plan = await loadPostPlan(post.id); } catch (e) { flash("Couldn't save it. Check your connection.", "err"); return false; }
+    if (!plan || !plan.length) { flash("That workout isn't available anymore", "err"); return false; }
+    const { split, added } = planFromPost({ plan, title: post.summary && post.summary.name, from: post.author.username, exercises: allExercises(), names: currentSplits.map((s) => s.name), target: defaultTarget, group: (n, g) => (GROUPS.includes(g) ? g : guessGroup(n, GROUPS[0])), area: areaForGroup, stamp: Date.now() });
+    if (!split.exercises.length) { flash("That workout isn't available anymore", "err"); return false; }
+    // Both in one save, so a workout can never point at an exercise that isn't there.
+    const customExercises = (profileRef.current.customExercises || []).concat(added);
+    try { await persistProfile(Object.assign({}, profileRef.current, { customExercises, activeSplits: currentSplits.concat([Object.assign({ id: newSplitId() }, split)]) })); }
+    catch (e) { flash("Couldn't save it: " + e.message, "err"); return false; }
+    registerCustomExercises(customExercises);
+    flash("Saved as " + split.name);
+    return true;
+  }
   async function removeSplit(id) {
     await saveSplits(currentSplits.filter((s) => s.id !== id));
     flash("Split removed");
@@ -830,6 +856,7 @@ function Main(props) {
 
   function openNote(n) {
     if (n.post_id) { setPanel({ post: n.post_id }); return; }
+    if (n.kind === "friend_accept" && n.actor.user_id) { social.openProfile(n.actor); return; }
     setPanel("friends");
   }
 
@@ -900,6 +927,8 @@ function Main(props) {
       {panel === "health" && <HealthSheet userId={USER_ID} onCheck={lookForRuns} onClose={() => setPanel(null)} />}
       {panel === "friends" && <FriendsSheet social={social} onClose={() => setPanel(null)} />}
       {panel && panel.post && <PostSheet postId={panel.post} social={social} onClose={() => setPanel(null)} />}
+      {person && <FriendProfile key={person.p.user_id + person.n} person={person.p} social={social} flash={flash} onClose={() => setPerson(null)} />}
+      {report && <ReportSheet report={report} social={social} flash={flash} onClose={() => setReport(null)} onBlocked={() => { setReport(null); setPerson(null); if (panel && panel.post) setPanel(null); }} />}
       {setup && <Onboarding first={setup === "first"} answers={setupAnswers()} hasWorkouts={!!(profile.activeSplits || []).length} onDone={finishSetup} onSkip={skipSetup} />}
     </div>
   );

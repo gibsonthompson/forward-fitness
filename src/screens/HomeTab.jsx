@@ -134,7 +134,7 @@ export default function HomeTab(props) {
       )}
 
       <h2 style={{ fontSize: 20, fontWeight: 800, letterSpacing: "-.01em", margin: "0 2px 12px" }}>Friends</h2>
-      <FriendsFeed social={social} />
+      <FriendsFeed social={social} version={workouts.length + "-" + props.runVersion} />
     </div>
   );
 }

@@ -10,8 +10,8 @@ import { askForAlerts, connectAlerts } from "./alerts";
 import { photoLinks, removePostPhoto, uploadPostPhoto } from "./postPhotos";
 import { shareLink } from "./shareLink";
 
-const PREF_KEYS = ["friend_workouts", "friend_runs", "likes", "comments", "friend_requests"];
-const DEFAULT_PREFS = { friend_workouts: true, friend_runs: true, likes: true, comments: true, friend_requests: true };
+const PREF_KEYS = ["friend_workouts", "friend_runs", "likes", "comments", "friend_requests", "share_stats", "on_leaderboards"];
+const DEFAULT_PREFS = { friend_workouts: true, friend_runs: true, likes: true, comments: true, friend_requests: true, share_stats: true, on_leaderboards: true };
 
 export function useSocial({ userId: USER_ID, login, flash, profile, updateProfile, ready, onOpenPost }) {
   const [socialState, setSocialState] = useState({ me: null, friends: [], incoming: [], outgoing: [], loaded: false });
@@ -48,7 +48,7 @@ export function useSocial({ userId: USER_ID, login, flash, profile, updateProfil
 
   async function loadSocial() {
     try {
-      const fr = await supabase.from("iron_friendships").select("id,requester,addressee,status,created_at");
+      const fr = await supabase.from("iron_friendships").select("id,requester,addressee,status,created_at,accepted_at");
       if (fr.error) throw fr.error;
       const rows = fr.data || [];
       const other = (r) => (r.requester === USER_ID ? r.addressee : r.requester);
@@ -56,7 +56,7 @@ export function useSocial({ userId: USER_ID, login, flash, profile, updateProfil
       const person = (id) => people[id] || { user_id: id, username: "lifter", avatar: "" };
       setSocialState({
         me: people[USER_ID] || null,
-        friends: rows.filter((r) => r.status === "accepted").map((r) => Object.assign({ id: r.id }, person(other(r)))).sort((a, b) => a.username.localeCompare(b.username)),
+        friends: rows.filter((r) => r.status === "accepted").map((r) => Object.assign({ id: r.id, since: r.accepted_at }, person(other(r)))).sort((a, b) => a.username.localeCompare(b.username)),
         incoming: rows.filter((r) => r.status === "pending" && r.addressee === USER_ID).map((r) => ({ id: r.id, person: person(r.requester) })),
         outgoing: rows.filter((r) => r.status === "pending" && r.requester === USER_ID).map((r) => ({ id: r.id, person: person(r.addressee) })),
         loaded: true,
@@ -101,7 +101,7 @@ export function useSocial({ userId: USER_ID, login, flash, profile, updateProfil
     const s = socialRef.current;
     const known = s.friends.concat(s.outgoing.map((r) => r.person), s.me ? [s.me] : []);
     if (known.some((p) => p.username === from)) return;
-    const yes = await appConfirm({ title: "Add @" + from + "?", message: "They invited you. Once you're friends, you'll see each other's posted workouts and runs.", confirmLabel: "Add Friend" });
+    const yes = await appConfirm({ title: "Add @" + from + "?", message: "They invited you. Once you're friends, you'll see each other's posts, records and leaderboard.", confirmLabel: "Add Friend" });
     if (yes) await sendFriendRequest(from);
   }
 
@@ -165,6 +165,13 @@ export function useSocial({ userId: USER_ID, login, flash, profile, updateProfil
       console.warn("feed", e);
       if (call === feedCall.current) setFeed((f) => Object.assign({}, f, { loading: false, loaded: true, error: true }));
     }
+  }
+
+  /** One person's newest posts. */
+  async function loadPostsBy(userId, n) {
+    const r = await supabase.from("iron_posts").select(POST_COLS).eq("user_id", userId).order("created_at", { ascending: false }).limit(n);
+    if (r.error) throw r.error;
+    return fillPosts(r.data || []);
   }
 
   /** One post for the post screen. null when it was deleted or you're no longer friends. */
@@ -303,7 +310,7 @@ export function useSocial({ userId: USER_ID, login, flash, profile, updateProfil
 
   return {
     state: socialState, feed, notes, prefs, unread: notes.list.filter((n) => !n.read_at).length,
-    ensurePublicProfile, loadSocial, loadFeed, loadPost, searchUsers, invite, offerInvite, sendFriendRequest, acceptRequest, removeFriendship,
+    ensurePublicProfile, loadSocial, loadFeed, loadPost, loadPostsBy, searchUsers, invite, offerInvite, sendFriendRequest, acceptRequest, removeFriendship,
     createPost, toggleLike, deletePost, addComment, deleteComment, setHandle, loadNotes, markNotesRead, loadPrefs, savePref,
   };
 }
