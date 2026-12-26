@@ -15,7 +15,7 @@ import { Avatar, FriendsSheet, PostSheet, NotificationSettings, NotificationsShe
 import Onboarding from "./screens/Onboarding";
 import HomeTab from "./screens/HomeTab";
 import FoodTab, { MealCapture } from "./screens/FoodTab";
-import { loadRunDraft } from "./screens/LiveRun";
+import { loadRunDraft, runInterrupted } from "./screens/LiveRun";
 import RunTab from "./screens/RunTab";
 import StopwatchTab from "./screens/StopwatchTab";
 import { loadRunning, runningCoachContext, todayRunnerStrength, markRunnerStrengthDone, RUNNER_STRENGTH } from "./services/running";
@@ -588,6 +588,7 @@ function Main(props) {
         setDbOk(false);
       }
       setLoading(false);
+      if (runInterrupted(USER_ID)) go("run", { type: "live" }); // straight back into the run
     })();
   }, [USER_ID]);
 

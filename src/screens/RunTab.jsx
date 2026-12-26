@@ -624,7 +624,7 @@ function LogRunSheet(props) {
 
   return (
     <Sheet title={rec ? "Save Your Run" : "Log Run"} onClose={props.onClose} footer={<button disabled={saving} onClick={save} style={Object.assign({}, primaryBtn, { opacity: saving ? 0.6 : 1 })}>{saving ? "Saving..." : "Save Run"}</button>}>
-      {rec && rec.gapS > 30 && <div style={{ background: "#fffbeb", color: "#92400e", borderRadius: 12, padding: "10px 14px", fontSize: 13.5, lineHeight: 1.45, marginBottom: 14 }}>GPS dropped out for {formatClock(rec.gapS)}, probably while your phone was locked. Fix the distance if it looks short.</div>}
+      {rec && rec.gapS > 30 && <div style={{ background: "#fffbeb", color: "#92400e", borderRadius: 12, padding: "10px 14px", fontSize: 13.5, lineHeight: 1.45, marginBottom: 14 }}>GPS dropped out for {formatClock(rec.gapS)}. Fix the distance if it looks short.</div>}
       {match && <div style={{ background: "#f0f5ff", color: ACCENT, borderRadius: 12, padding: "10px 14px", fontSize: 14, fontWeight: 600, marginBottom: 14 }}>Counts as {DAY_FULL[weekdayIndex(match.date)]}'s {TYPE_LABEL[match.type].toLowerCase()}</div>}
       <Grid>
         <NumField label={(isRace ? "Race or Test Distance (" : "Distance (") + units + ")"} decimal value={distance} onChange={setDistance} placeholder="5" />

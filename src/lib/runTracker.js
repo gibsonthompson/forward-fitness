@@ -1,5 +1,5 @@
 // Turns raw GPS points into distance, moving time, pace and splits. No phone APIs in here:
-// src/services/location.js supplies the points, so the background recorder can be swapped in later.
+// src/services/location.js supplies the points. They can arrive late, in one batch, after the phone was locked.
 
 const MAX_ACCURACY_M = 30 // a worse fix than this is noise
 const MAX_SPEED = 9 // m/s, about a 3:00 mile. Faster is a GPS jump or a car
@@ -21,7 +21,8 @@ export function newTrack(unitM, now) {
 
 /** Add one fix. point = { lat, lon, t (ms), acc }. Returns the same track when the fix isn't usable. */
 export function addPoint(track, point) {
-  if (track.pausedAt) return track
+  if (!Number.isFinite(point.t) || point.t < track.startedAt || point.t < (track.resumedAt || 0)) return track // before the start, or during a pause
+  if (track.pausedAt && point.t >= track.pausedAt) return track // a late point from before the pause still counts
   if (![point.lat, point.lon, point.t].every(Number.isFinite) || !(point.acc <= MAX_ACCURACY_M)) return track
   const p = { lat: Math.round(point.lat * 1e6) / 1e6, lon: Math.round(point.lon * 1e6) / 1e6, t: Math.round(point.t) }
   const last = track.points[track.points.length - 1]
@@ -67,7 +68,7 @@ export function pause(track, now) {
   return track.pausedAt ? track : Object.assign({}, track, { pausedAt: now })
 }
 export function resume(track, now) {
-  return track.pausedAt ? Object.assign({}, track, { pausedMs: track.pausedMs + (now - track.pausedAt), pausedAt: null, breakNext: true }) : track
+  return track.pausedAt ? Object.assign({}, track, { pausedMs: track.pausedMs + (now - track.pausedAt), pausedAt: null, resumedAt: now, breakNext: true }) : track
 }
 
 /** Seconds on the run clock: everything except pauses the runner chose. */

@@ -1,30 +1,94 @@
-// Where GPS points come from. The run screen only uses start() and the stop function it returns,
-// so the native recorder that works with the phone locked can replace this without touching it.
-// This version uses the phone's normal location, which pauses when the screen locks.
-import { Capacitor } from '@capacitor/core'
+// Where GPS points come from. The iPhone app uses its own recorder, which keeps going with the phone
+// locked (ios/App/App/RunLocationPlugin.swift). Browsers use the web one, which stops when it locks.
+import { Capacitor, registerPlugin } from '@capacitor/core'
 
-export const RECORDS_WHEN_LOCKED = false
+const RunLocation = registerPlugin('RunLocation')
+/** Build 2 and older of the iPhone app don't have the recorder, so check for it. */
+export const RECORDS_WHEN_LOCKED = Capacitor.isNativePlatform() && Capacitor.isPluginAvailable('RunLocation')
 
 const MESSAGES = {
   denied: Capacitor.isNativePlatform()
     ? 'Location is off for Forward Fitness. Open Settings, then Apps, Forward Fitness, Location, and choose While Using the App.'
     : 'Location is blocked for this site. Allow it in your browser settings, then try again.',
+  imprecise: 'Forward Fitness only has your rough location. Open Settings, then Apps, Forward Fitness, Location, and turn on Precise Location.',
   unavailable: "Your phone can't find a GPS signal here. Move somewhere with open sky.",
 }
+const problem = (kind) => ({ kind, message: MESSAGES[kind] })
 
-/** onPoint({ lat, lon, t, acc }), onError({ kind, message }). Returns a function that stops it. */
-export function startLocation(onPoint, onError) {
-  if (typeof navigator === 'undefined' || !navigator.geolocation) { onError({ kind: 'unavailable', message: MESSAGES.unavailable }); return () => {} }
+/**
+ * after: time of the last point already counted, or null for a new run.
+ * onPoints([{ lat, lon, t, acc }]) in time order, onError({ kind, message }).
+ * Returns:
+ *   ready            promise of { continued }. True when the phone was still recording this run.
+ *   setRecording(on) on while the run clock is going
+ *   flush()          resolves once every point so far has been handed over
+ *   stop()
+ */
+export function startLocation({ after = null, onPoints, onError }) {
+  return RECORDS_WHEN_LOCKED ? startNative(after, onPoints, onError) : startWeb(onPoints, onError)
+}
+
+function startWeb(onPoints, onError) {
+  const none = { ready: Promise.resolve({ continued: false }), setRecording() {}, flush: () => Promise.resolve(), stop() {} }
+  if (typeof navigator === 'undefined' || !navigator.geolocation) { onError(problem('unavailable')); return none }
   const id = navigator.geolocation.watchPosition(
-    (p) => onPoint({ lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy, t: p.timestamp }),
-    (e) => { if (e.code === 3) return; const kind = e.code === 1 ? 'denied' : 'unavailable'; onError({ kind, message: MESSAGES[kind] }) },
+    (p) => onPoints([{ lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy, t: p.timestamp }]),
+    (e) => { if (e.code !== 3) onError(problem(e.code === 1 ? 'denied' : 'unavailable')) },
     { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 },
   )
-  return () => navigator.geolocation.clearWatch(id)
+  return Object.assign(none, { stop: () => navigator.geolocation.clearWatch(id) })
+}
+
+function startNative(after, onPoints, onError) {
+  let last = after || 0, stopped = false, pulling = null, again = false
+
+  // One request at a time, always for everything newer than the last point seen, so nothing is skipped or out of order.
+  function pull() {
+    if (pulling) { again = true; return pulling }
+    pulling = (async () => {
+      do {
+        again = false
+        const { points } = await RunLocation.pull({ after: last })
+        if (stopped || !points.length) continue
+        last = points[points.length - 1][0]
+        onPoints(points.map(([t, lat, lon, acc]) => ({ t, lat, lon, acc })))
+      } while (again && !stopped)
+    })().catch((e) => console.warn('location', e)).finally(() => { pulling = null })
+    return pulling
+  }
+
+  const onVisible = () => { if (document.visibilityState === 'visible') pull() }
+  document.addEventListener('visibilitychange', onVisible)
+  const listeners = [
+    RunLocation.addListener('points', pull),
+    RunLocation.addListener('problem', (e) => { if (!stopped) onError(problem(MESSAGES[e.kind] ? e.kind : 'unavailable')) }),
+  ]
+  const ready = RunLocation.start(after ? { after } : {})
+    .then(async (r) => { await pull(); return { continued: !!r.continued } })
+    .catch((e) => { console.warn('location', e); if (!stopped) onError(problem('unavailable')); return { continued: false } })
+
+  return {
+    ready,
+    setRecording: (on) => { RunLocation.setRecording({ on }).catch((e) => console.warn('location', e)) },
+    // Never hold up the Finish button for long.
+    flush: () => Promise.race([ready.then(pull), new Promise((r) => setTimeout(r, 4000))]),
+    stop() {
+      stopped = true
+      document.removeEventListener('visibilitychange', onVisible)
+      listeners.forEach((l) => l.then((h) => h.remove()).catch(() => {}))
+      RunLocation.stop().catch(() => {})
+    },
+  }
+}
+
+/** Deletes the phone's own copy of the route, once the run is saved or thrown away. */
+export function forgetPoints() {
+  if (RECORDS_WHEN_LOCKED) RunLocation.clear().catch(() => {})
 }
 
 /** Keeps the screen on during a run. Returns a function that lets it sleep again. */
 export function keepAwake() {
+  if (RECORDS_WHEN_LOCKED) return () => {} // locking is fine there, and saves battery
   let lock = null, done = false
   const get = async () => {
     if (done || document.visibilityState !== 'visible' || !navigator.wakeLock) return

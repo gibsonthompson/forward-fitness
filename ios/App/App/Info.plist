@@ -61,8 +61,17 @@
 	<false/>
 	<key>UIUserInterfaceStyle</key>
 	<string>Light</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+	</array>
+	<key>NSLocationTemporaryUsageDescriptionDictionary</key>
+	<dict>
+		<key>Run</key>
+		<string>Your exact location is needed to measure the distance and pace of your run.</string>
+	</dict>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Forward Fitness uses your location to record the distance, pace and route of your runs, and to suggest nearby places, like your gym, when you add one to a workout you share.</string>
+	<string>Forward Fitness uses your location to record the distance, pace and route of your runs, even with your phone locked, and to suggest nearby places, like your gym, when you add one to a workout you share.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Forward Fitness uses the camera when you take a photo of a meal to estimate its calories, or a profile photo.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
