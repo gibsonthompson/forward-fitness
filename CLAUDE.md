@@ -29,6 +29,7 @@ Current status, open decisions and next steps: @docs/HANDOFF.md (update it at th
 - **The App Store name is "ForwardFit: Train and Track"** (Gibson, December 25). The app itself says ForwardFit. The website, domain and repo still say Forward Fitness.
 - **Build 4 (December 25)** adds invite links, hides scroll bars and fixes the profile photo button.
 - **Build 5 (December 25)** adds lock-screen alerts (rest timer on the phone, friends through Apple), the photo share editor and photos on posts. Friends' alerts need `APNS_KEY` and `APNS_KEY_ID` in Vercel first.
+- **Build 6 (December 25)** adds a street map, spoken mile updates, elevation, splits and charts to runs.
 - **Next native round:** Live Activity, then Apple Health and Apple Watch.
 - **The `ios/` folder exists** (Swift packages, iPhone only, portrait, 1.0.0 build 1). Run `npm run cap:sync` after every change to the app, before building in Xcode.
 - **The Mac is on macOS 27.3.1 with Xcode 27.3** in Applications. Don't run the iPhone simulator, it overloads this Mac.
@@ -109,7 +110,7 @@ The full build order is in `docs/MASTER-CONTEXT.md` section 7. In short: fix the
 | Path | What it is |
 |---|---|
 | `src/App.jsx` | Most screens, data and logic |
-| `src/screens/` | Home, Food, Onboarding, LiveRun, Social, Run, Timer, ProposalCard |
+| `src/screens/` | RunDetail, Home, Food, Onboarding, LiveRun, Social, Run, Timer, ProposalCard |
 | `src/data/` | Exercise library and preset plans |
 | `src/lib/onboarding.js`, `nutrition.js`, `runTracker.js` | Setup rules, food targets and totals, GPS maths. Pure functions with tests |
 | `src/lib/progression.js`, `src/lib/lifting.js` | Lifting goals, targets and starting estimates |

@@ -23,7 +23,9 @@ Read this after `CLAUDE.md`, `docs/MASTER-CONTEXT.md` and `docs/AUDIT.md`. The m
 - **Photo sharing:** `src/screens/ShareStudio.jsx` and `src/lib/shareWidget.js`. Works for finished workouts, past ones (Edit Workout, Share) and runs. The Route look leaves out everything within 200 m of the start and finish.
 - **Photos on posts:** private bucket `iron-post-photos`, rules checked 5 of 5. Deleting an account must also delete that person's folder.
 
-**Next:** street map and elevation on runs, AI routes, Live Activity, Apple Health, Apple Watch, friend profiles and leaderboard, plus the launch list in `docs/MASTER-CONTEXT.md` section 6.
+**December 25, sixth session (build 6):** street map, spoken mile updates, climb, splits and charts on runs. Details at the top of `docs/run-tracking.md`. The `iron_run_elevation` migration is live. Swift and JavaScript counted the same simulated 8 km run identically. Never tried on a phone.
+
+**Next:** AI routes (needs an OpenRouteService key), Live Activity, Apple Health, Apple Watch, friend profiles and leaderboard, plus the launch list in `docs/MASTER-CONTEXT.md` section 6.
 
 **Last session (December 24):** full audit, the Pro plan added (`docs/PRO-PLAN.md`), and AI usage limits built. The `iron_ai_usage` migration is live in Supabase. The code was pushed the same day.
 

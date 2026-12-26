@@ -13,7 +13,12 @@
 
 **Built so far:** `src/screens/LiveRun.jsx` (screen), `src/lib/runTracker.js` (distance, pace, splits, standing still, bad points), `src/services/location.js` (location source). Runs save with `source = 'gps'`, the route, splits and moving time. The run is kept on the phone every 5 seconds, so a crash doesn't lose it. Routes are never put in posts.
 
-**Not built:** real map tiles, elevation, audio cues, pace chart, the route on the share card.
+**Added in build 6 (December 25), not yet tried on a phone:**
+- **Street map** (`src/ui/RouteMap.jsx`): MapLibre with free OpenFreeMap streets, no key and no account. The plain line stays underneath, so runs with no signal still show a route. The service has no uptime promise and can see which map area a phone asks for, so name it in the privacy policy.
+- **Voice:** each mile or km is read out, over music and with the phone locked. `RunTally.swift` counts natively with the same rules as `addPoint()` in `runTracker.js`, because iOS can freeze the page. Change both together. `RunVoice.swift` speaks. This is why Info.plist has the `audio` background mode.
+- **Elevation, pace chart and splits** (`src/screens/RunDetail.jsx`): tap any run in Recent Runs. Climb is in `iron_runs.elevation_gain_m`, chart samples in `splits.profile`. Runs from before build 6 have no charts.
+
+**Not built:** spoken workout steps ("Interval 3 of 5"), streets behind the route on the share card.
 
 **Goal:** Strava-quality run recording inside Forward Fitness. That means a live GPS route on a map, distance, time, pace, splits and a clean saved run. After that comes an Apple Watch app. Recorded runs feed the running coach (see `docs/running-coach.md`).
 
