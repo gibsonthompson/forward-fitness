@@ -62,7 +62,7 @@ Sharing and friends support those two. The destination is a premium iPhone app w
 | Lock-screen alerts | Built, and the Apple push key is in Vercel (December 26). Never delivered to a real phone |
 | iOS project (`ios/` folder) | **Build 1 uploaded to TestFlight** December 25. Not yet tried on a device |
 | GPS run tracking | **Built, including with the phone locked** (build 3), with a street map, voice and elevation (build 6). Never tried on a real run |
-| AI running routes | **Not built.** New |
+| AI running routes | **Built December 26, hidden** until `GEOAPIFY_API_KEY` is in Vercel. Never run against the real service |
 | Live Activity (lock screen cards) | **Built December 25** (build 7), seen on Gibson's iPhone. Build 10 is light and runs the whole workout from the lock screen |
 | Apple Health | **Built December 26** (build 8). Never tried on a phone |
 | Apple Watch | **Not built** |
@@ -304,7 +304,7 @@ Follow [docs/PRO-PLAN.md](PRO-PLAN.md). It waits until the AI coach is confirmed
 4. The AI writes one short line about each option.
 5. During the run, the route shows on the live map with an off-route warning.
 
-**Service:** start with OpenRouteService. Its `round_trip` option takes a start point and a distance. The free plan lists 2,000 route requests a day, so confirm the current limit and commercial terms. Users have reported loops far longer than requested at longer distances, which is why step 3 matters. GraphHopper is the backup. **Don't use Google Maps**, because a past code issue caused a large Google bill.
+**Service: Geoapify (decided December 26),** because OpenRouteService's free plan appears to exclude commercial apps. The original idea was OpenRouteService. Its `round_trip` option takes a start point and a distance. The free plan lists 2,000 route requests a day, so confirm the current limit and commercial terms. Users have reported loops far longer than requested at longer distances, which is why step 3 matters. GraphHopper is the backup. **Don't use Google Maps**, because a past code issue caused a large Google bill.
 
 **Also needed:** a daily limit per user, saved routes, a clear message when no good route exists, and a reminder that the app can't confirm sidewalks, lighting or safety. The API key stays on the server.
 

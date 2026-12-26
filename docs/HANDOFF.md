@@ -68,6 +68,13 @@ Read this after `CLAUDE.md`, `docs/MASTER-CONTEXT.md` and `docs/AUDIT.md`. The m
 - **Build 14 (December 26):** `MetaAppID` is set, so the IG Story and FB Story buttons show. Never tried on a phone.
 - Apps can't change how long the lock screen stays lit.
 
+**December 26 (build 15): map fix, Run tab redesign, route maker.**
+- **The street map never loaded on an iPhone before build 15,** in the app or in Safari. Vite rebuilt the map's worker file and Apple's engine couldn't run the result. It's now copied untouched (`?url` in `src/ui/RouteMap.jsx`). Chrome never showed the problem, so **check map changes in Apple's engine**: a small Mac program with a `WKWebView` that serves `mobile/` from `capacitor://localhost` reproduces it.
+- Run tab: `src/screens/RunHome.jsx` (orange hero, week, goal row), and Today, Plan and Progress when there's a plan. The live run screen is light, with a full map on top.
+- GPS label: "GPS Ready" up to 30 m, which is what recording accepts. "GPS Fair" is gone.
+- **Route maker** (`src/screens/RouteMaker.jsx`, `api/route.js`, `server/routes.js`, `src/lib/routeGuide.js`): hidden until `GEOAPIFY_API_KEY` is in Vercel. Geoapify instead of OpenRouteService, whose free plan appears to exclude commercial apps. Free Geoapify is 3,000 credits a day, about 40 or more requests, and needs the credit line shown. Their terms and FAQ differ slightly on production use, so confirm with them before launch. 10 requests a day per person.
+- Loop shapes were tried on real streets (city and suburb) through a public test server. **Never run against Geoapify itself.** Off-route warnings show on screen only, not by voice. Saved routes stay on the phone.
+
 **December 26, keys:**
 - `APNS_KEY` and `APNS_KEY_ID` are Vercel secrets (Production). Apple accepts the key. No iPhone has registered yet (`iron_push_devices` is empty), so no alert has ever been delivered.
 - **AI is still down.** The replaced `ANTHROPIC_API_KEY` works but isn't scoped to a workspace, and Anthropic refuses every request with a 400 that says so. It needs a key created inside a workspace.

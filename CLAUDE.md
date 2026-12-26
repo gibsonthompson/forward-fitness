@@ -37,6 +37,7 @@ Current status, open decisions and next steps: @docs/HANDOFF.md (update it at th
 - **Builds 11 and 12 (December 26)** add a rest timer switch to the workout screen and make the card's minus and plus faster.
 - **Build 13 (December 26)** adds End Workout, clears the card when the app is swiped away, and shares straight to Instagram and Messages. Stories wait on a Meta app ID.
 - **Build 14 (December 26)** turns on Instagram and Facebook Story sharing (Meta app ID added). Friends' alerts now have their Apple key on the server.
+- **Build 15 (December 26)** fixes the street map, which never loaded on any iPhone before this build, and redesigns the Run tab and live run screen. The route maker is built but hidden until `GEOAPIFY_API_KEY` is in Vercel.
 - **Next native round:** Apple Watch. On hold, Gibson has no watch to test with.
 - **The `ios/` folder exists** (Swift packages, iPhone only, portrait, 1.0.0 build 1). Run `npm run cap:sync` after every change to the app, before building in Xcode.
 - **The Mac is on macOS 27.3.1 with Xcode 27.3** in Applications. Don't run the iPhone simulator, it overloads this Mac.
@@ -134,6 +135,7 @@ The full build order is in `docs/MASTER-CONTEXT.md` section 7. In short: fix the
 | `public/sw.js`, `public/manifest.json` | PWA service worker and manifest |
 | `api/coach.js` | AI lifting coach. Verifies the Supabase token, streams NDJSON (`{t:"text"\|"search"\|"sources"\|"error", v}`), and can run web searches with cited sources |
 | `api/run-plan.js` | AI personalization of running plans, checked by the engine |
+| `api/route.js`, `server/routes.js` | Route maker. Geoapify draws the streets, code checks every route, the AI only reads the request |
 | `api/food.js` | Meal estimate from a photo or description. Never logs or stores the photo |
 | `api/config.js` | Gives the onboarding page the public Supabase URL and anon key |
 | `server/aiLimits.js`, `server/aiUsage.js` | Every AI limit and price, plus the check and record used by the API functions |
