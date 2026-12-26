@@ -7,7 +7,7 @@ import { totals } from "../lib/nutrition";
 import { dayStr, defaultUnits } from "../lib/dates";
 import { KM_PER_MI } from "../lib/running";
 import { loadFood } from "../services/food";
-import { loadRunning } from "../services/running";
+import { loadRunningOrCopy } from "../services/running";
 import { FriendsFeed } from "./Social";
 import { CalorieRing, CameraIcon } from "./FoodTab";
 import { RunIcon, TYPE_LABEL, sessionSummary } from "./RunTab";
@@ -61,8 +61,9 @@ export default function HomeTab(props) {
   const now = new Date();
   const [running, setRunning] = useState(null);
   const [food, setFood] = useState(null);
-  useEffect(() => { let on = true; loadRunning().then((r) => { if (on) setRunning(r); }).catch(() => {}); return () => { on = false; }; }, [props.runVersion]);
-  useEffect(() => { let on = true; loadFood(today).then((r) => { if (on) setFood(r); }).catch(() => {}); return () => { on = false; }; }, [version, today]);
+  const [foodOff, setFoodOff] = useState(false); // couldn't load, which isn't the same as nothing eaten
+  useEffect(() => { let on = true; const show = (r) => { if (on) setRunning(r); }; loadRunningOrCopy(props.userId, show).then(show).catch(() => {}); return () => { on = false; }; }, [props.runVersion]);
+  useEffect(() => { let on = true; loadFood(today).then((r) => { if (on) { setFood(r); setFoodOff(false); } }).catch(() => { if (on) setFoodOff(true); }); return () => { on = false; }; }, [version, today]);
 
   const day = (now.getDay() + 6) % 7;
   const val = (weekSchedule || [])[day];
@@ -97,8 +98,8 @@ export default function HomeTab(props) {
         : { eyebrow: "Running", title: running && running.plan ? "No Run Today" : runDay ? "Run Day" : "Go for a Run", sub: running && running.plan ? "Your plan has you resting." : "Record it with GPS.", action: "Start Run", onAction: () => go("run", { type: "live" }) };
   const cal = profile.calorieTarget;
   const eat = {
-    eyebrow: "Food", title: t.calories.toLocaleString() + (cal ? " / " + cal.toLocaleString() : "") + " cal",
-    sub: t.protein + (profile.proteinTarget ? " of " + profile.proteinTarget : "") + " g protein", action: "Snap a Meal", onAction: () => capture.current.snap(),
+    eyebrow: "Food", title: foodOff && !food ? "Your Meals" : t.calories.toLocaleString() + (cal ? " / " + cal.toLocaleString() : "") + " cal",
+    sub: foodOff && !food ? "Shows when you're online." : t.protein + (profile.proteinTarget ? " of " + profile.proteinTarget : "") + " g protein", action: "Snap a Meal", onAction: () => capture.current.snap(),
   };
   const cards = { lift, run, food: eat };
   const small = { lift: Object.assign({}, lift), run: Object.assign({}, run), food: eat };

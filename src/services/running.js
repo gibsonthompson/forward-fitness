@@ -1,6 +1,9 @@
 // Supabase reads and writes for the running coach. All decisions come from src/lib/running;
 // this file only loads state and persists what the engine decided.
 import { supabase } from '../supabaseClient'
+import { saveCopy, readCopy } from './phoneCopy'
+import { signedIn, withTimeout } from './signedIn'
+import { newId } from '../lib/newId'
 import {
   buildPlan, trainingPaces, evaluateRun, impliedVdot, decideVdotUpdate, assessMissed, vdotFromRace,
   builderOptions, planningLevel, planToRows, checkMoves, weekdayIndex, planAdjustments, repaceSessions, rebuildStartVolume,
@@ -21,6 +24,7 @@ function check(res) {
 
 /** Everything the Run tab needs. Returns { goal, plan, sessions, runs, estimates, changes }. */
 export async function loadRunning() {
+  await signedIn()
   const goal = check(await supabase.from('iron_run_goals').select('*').eq('status', 'active').order('created_at', { ascending: false }).limit(1))[0] || null
   const runs = check(await supabase.from('iron_runs').select('*').order('date', { ascending: false }).order('created_at', { ascending: false }).limit(400))
   const estimates = check(await supabase.from('iron_fitness_estimates').select('*').order('date', { ascending: true }).order('created_at', { ascending: true }).limit(200))
@@ -34,6 +38,19 @@ export async function loadRunning() {
   return { goal, plan, sessions: check(sessions), runs, estimates, changes: check(changes) }
 }
 
+/**
+ * The same, or the copy kept on this phone when the connection is slow or gone. That one has offline: true.
+ * onLate(state): runs if the real one turns up after the copy was given.
+ */
+export async function loadRunningOrCopy(userId, onLate) {
+  const real = loadRunning().then((state) => { saveCopy('running', userId, state); return state })
+  try { return await withTimeout(real, 2500) } catch (e) { /* slow or gone */ }
+  const copy = await readCopy('running', userId)
+  if (!copy) return real
+  real.then((state) => onLate && onLate(state), () => {})
+  return Object.assign({}, copy, { offline: true })
+}
+
 function buildFor(goal, { vdot, startWeeklyM, today }) {
   const { cal, opts } = builderOptions(goal, { vdot, startWeeklyM, today })
   return { cal, plan: buildPlan(opts) }
@@ -43,57 +60,45 @@ function phasesJson(plan, cal) {
   return { start: cal.start, weeks: plan.weeks.map((w, i) => ({ week: i + 1, phase: w.phase, recovery: !!w.recovery, volumeM: w.volumeM })) }
 }
 
-async function insertSessions(planId, rows) {
-  if (!rows.length) return
-  check(await supabase.from('iron_run_plan_sessions').insert(rows.map((r) => Object.assign({ plan_id: planId }, r))))
+/** Save everything one action changes, together or not at all (iron_run_save in the database). */
+async function commit(change) {
+  return check(await supabase.rpc('iron_run_save', { p: change }))
 }
-
-async function logChange(planId, kind, reason, extra = {}) {
-  await supabase.from('iron_plan_changes').insert({ plan_id: planId, kind, reason, run_id: extra.runId || null, details: extra.details || {} })
-}
+const STALE = 'Your plan changed on another device. Try again.'
+const versionOf = (plan) => ({ plan_id: plan.id, version: plan.version || 1 })
 
 /**
- * Create a goal and its first plan.
+ * Create a goal and its first plan. If it can't be saved, the goal before it stays as it was.
  * input = { distanceM, targetTimeS, goalDate, vdot, vdotSource, assessment, setup }
  */
 export async function createGoalAndPlan(input) {
   const today = todayStr()
-  // Retire any previous goal and plan.
-  const prev = check(await supabase.from('iron_run_goals').select('id').eq('status', 'active'))
-  for (const g of prev) {
-    check(await supabase.from('iron_run_plans').update({ active: false }).eq('goal_id', g.id))
-    check(await supabase.from('iron_run_goals').update({ status: 'replaced' }).eq('id', g.id))
-  }
-  const goal = check(await supabase.from('iron_run_goals').insert({
-    distance_m: input.distanceM, target_time_s: input.targetTimeS, goal_date: input.goalDate, setup: input.setup,
-  }).select().single())
-  try {
-    const { cal, plan } = buildFor(goal, { vdot: input.vdot, startWeeklyM: input.setup.weeklyM || 0, today })
-    const planRow = check(await supabase.from('iron_run_plans').insert({
-      goal_id: goal.id, phases: phasesJson(plan, cal), current_vdot: input.vdot, paces: plan.paces,
-    }).select().single())
-    await insertSessions(planRow.id, planToRows(plan, { start: cal.start, fromDate: today, vdot: input.vdot, goalDistanceM: Number(goal.distance_m) }))
-    check(await supabase.from('iron_fitness_estimates').insert({ vdot: input.vdot, source: input.vdotSource, date: today }))
-    await logChange(planRow.id, 'created', 'Your plan was built from your goal, your current fitness and the days you can run.')
-    return goal
-  } catch (e) {
-    await supabase.from('iron_run_goals').delete().eq('id', goal.id) // cascades to the plan and sessions
-    throw e
-  }
+  const goal = { id: newId(), distance_m: input.distanceM, target_time_s: input.targetTimeS, goal_date: input.goalDate, setup: input.setup }
+  const planId = newId()
+  const { cal, plan } = buildFor(goal, { vdot: input.vdot, startWeeklyM: input.setup.weeklyM || 0, today })
+  await commit({
+    end_goals: 'replaced',
+    goal,
+    plan: { id: planId, goal_id: goal.id, phases: phasesJson(plan, cal), current_vdot: input.vdot, paces: plan.paces },
+    sessions: planToRows(plan, { start: cal.start, fromDate: today, vdot: input.vdot, goalDistanceM: Number(goal.distance_m) }).map((r) => Object.assign({ plan_id: planId }, r)),
+    estimate: { vdot: input.vdot, source: input.vdotSource, date: today },
+    changes: [{ plan_id: planId, kind: 'created', reason: 'Your plan was built from your goal, your current fitness and the days you can run.' }],
+  })
+  return goal
 }
 
-/** Rebuild every planned session from `fromDate` with new fitness or volume. */
-export async function rebuildRemaining(state, { vdot, startWeeklyM, kind, reason, runId }) {
-  const { goal, plan } = state
+/** What changes when every planned session from today on is rebuilt with new fitness or volume. */
+function rebuilt({ goal, plan, sessions }, { vdot, startWeeklyM, kind, reason, ranToday }) {
   const today = todayStr()
-  const doneToday = state.sessions.some((s) => s.date === today && s.status === 'done')
-  const fromDate = doneToday ? addDays(today, 1) : today
+  const doneToday = ranToday || sessions.some((s) => s.date === today && s.status === 'done')
+  const from = doneToday ? addDays(today, 1) : today
   const built = buildFor(goal, { vdot, startWeeklyM, today })
-  const rows = planToRows(built.plan, { start: built.cal.start, fromDate, vdot, goalDistanceM: Number(goal.distance_m) })
-  check(await supabase.from('iron_run_plan_sessions').delete().eq('plan_id', plan.id).eq('status', 'planned').gte('date', fromDate))
-  await insertSessions(plan.id, rows)
-  check(await supabase.from('iron_run_plans').update({ current_vdot: vdot, paces: built.plan.paces, phases: phasesJson(built.plan, built.cal), version: (plan.version || 1) + 1 }).eq('id', plan.id))
-  await logChange(plan.id, kind, reason, { runId })
+  return {
+    clear: { plan_id: plan.id, from },
+    sessions: planToRows(built.plan, { start: built.cal.start, fromDate: from, vdot, goalDistanceM: Number(goal.distance_m) }).map((r) => Object.assign({ plan_id: plan.id }, r)),
+    plan_update: { id: plan.id, current_vdot: vdot, paces: built.plan.paces, phases: phasesJson(built.plan, built.cal) },
+    changes: [{ plan_id: plan.id, kind, reason }],
+  }
 }
 
 /** Rebuild after time away, using the engine's missed-training rules. */
@@ -101,7 +106,8 @@ export async function adjustAfterGap(state, daysAway) {
   const m = assessMissed(daysAway)
   const plannedWeek = state.sessions.filter((s) => s.date >= addDays(todayStr(), -7) && s.date < todayStr() && RUN_TYPES.has(s.type)).reduce((t, s) => t + Number(s.distance_m || 0), 0)
   const start = rebuildStartVolume(state.runs, todayStr(), m.volumeFactor, plannedWeek * m.volumeFactor)
-  await rebuildRemaining(state, { vdot: Number(state.plan.current_vdot), startWeeklyM: start, kind: 'missed-' + m.action, reason: m.reason })
+  const saved = await commit(Object.assign({ expect: versionOf(state.plan) }, rebuilt(state, { vdot: Number(state.plan.current_vdot), startWeeklyM: start, kind: 'missed-' + m.action, reason: m.reason })))
+  if (saved === 'stale') throw new Error(STALE)
   return m
 }
 
@@ -123,17 +129,37 @@ export async function addHealthRun(run) {
 
 /**
  * Log a run and apply everything the engine decides.
- * run = { date, distanceM, durationS, rpe, pain, notes, workPaceSPerKm?, isRace? }
+ * run = { id?, date, distanceM, durationS, rpe, pain, notes, workPaceSPerKm?, isRace? }
+ * Trying again with the same id never saves a run twice.
  * Returns { actions, adjustments } so the UI can show what changed and why.
  */
 export async function logRun(state, run, sessionId) {
+  const id = run.id || newId()
+  // A copy from the phone may be days old, so read the real one before deciding anything.
+  let now = state.offline ? await loadRunning() : state
+  let r = runChanges(now, run, sessionId, id)
+  let saved = await commit(r.change)
+  if (saved === 'stale') { // the plan changed since it was read, on another device or by the coach
+    now = await loadRunning()
+    r = runChanges(now, run, sessionId, id)
+    saved = await commit(r.change)
+    if (saved === 'stale') throw new Error(STALE)
+  }
+  return r.result
+}
+
+/** Everything one run changes, worked out before anything is saved. Returns { change, result }. */
+export function runChanges(state, run, sessionId, id) {
   const { plan, goal } = state
-  const session = sessionId ? state.sessions.find((s) => s.id === sessionId) : null
-  const inserted = check(await supabase.from('iron_runs').insert(Object.assign(runRow(run), {
+  const session = sessionId ? state.sessions.find((s) => s.id === sessionId) || state.sessions.find((s) => s.date === run.date && s.status === 'planned' && RUN_TYPES.has(s.type)) || null : null
+  const row = Object.assign({ id }, runRow(run), {
     rpe: run.rpe, pain: run.pain, notes: run.notes || null, work_pace_s_per_km: run.workPaceSPerKm || null, plan_session_id: session ? session.id : null,
-  })).select().single())
-  if (session) check(await supabase.from('iron_run_plan_sessions').update({ status: 'done' }).eq('id', session.id))
-  if (!plan) return { actions: [], adjustments: [], run: inserted }
+  })
+  const change = { run: row }
+  const updates = session ? [{ id: session.id, status: 'done' }] : []
+  if (!plan) return { change, result: { actions: [], adjustments: [], run: row } }
+  change.expect = versionOf(plan)
+  change.plan_update = { id: plan.id } // counts as a new version, so nothing older can overwrite it
 
   const vdot = Number(plan.current_vdot)
   const paces = plan.paces && plan.paces.easy ? plan.paces : trainingPaces(vdot)
@@ -145,73 +171,62 @@ export async function logRun(state, run, sessionId) {
     run: { distanceM: run.distanceM, durationS: run.durationS, rpe: run.rpe, pain: run.pain, workPaceSPerKm: run.workPaceSPerKm, isRace: run.isRace },
     vdot, paces, recentHardFlags,
   })
-
-  // Log every action except a fitness signal that ends up raising paces below; that one is
-  // replaced by the paces-up message so the user never sees "one more session" after an upgrade.
-  const logged = []
-  async function logActions(skipSignal) {
-    for (const a of actions) {
-      if (a.type === 'none' || (skipSignal && a.type === 'vdot-signal')) continue
-      await logChange(plan.id, a.type, a.reason, { runId: inserted.id })
-      logged.push(a)
-    }
-  }
+  const asChange = (a) => ({ plan_id: plan.id, kind: a.type, reason: a.reason })
+  let told = actions.filter((a) => a.type !== 'none') // what the runner is told
 
   // A race or time trial resets fitness directly and re-plans the remaining weeks.
   const recompute = actions.find((a) => a.type === 'recompute-vdot')
   if (recompute) {
-    await logActions(false)
-    check(await supabase.from('iron_fitness_estimates').insert({ vdot: recompute.newVdot, source: run.isRace || session?.type === 'race' ? 'race' : 'time-trial', run_id: inserted.id, date: run.date }))
-    const runsNow = [inserted].concat(state.runs)
+    change.estimate = { vdot: recompute.newVdot, source: run.isRace || session?.type === 'race' ? 'race' : 'time-trial', date: run.date }
     const plannedWeek = state.sessions.filter((s) => s.date > addDays(run.date, -7) && s.date <= run.date && RUN_TYPES.has(s.type) && s.type !== 'race').reduce((t, s) => t + Number(s.distance_m || 0), 0)
-    const start = rebuildStartVolume(runsNow.filter((r) => r.id !== inserted.id), run.date, 1, plannedWeek)
+    const start = rebuildStartVolume(state.runs, run.date, 1, plannedWeek)
+    change.changes = told.map(asChange)
     if (goal && daysBetween(todayStr(), goal.goal_date) >= 0) {
-      await rebuildRemaining(state, { vdot: recompute.newVdot, startWeeklyM: start, kind: 'replan', reason: 'Your remaining weeks were rebuilt around your new fitness.', runId: inserted.id })
+      const next = rebuilt(state, { vdot: recompute.newVdot, startWeeklyM: start, kind: 'replan', reason: 'Your remaining weeks were rebuilt around your new fitness.', ranToday: !!session && session.date === todayStr() })
+      Object.assign(change, next, { changes: change.changes.concat(next.changes) })
     }
-    return { actions: logged, adjustments: [], run: inserted, newVdot: recompute.newVdot }
+    change.session_updates = updates
+    return { change, result: { actions: told, adjustments: [], run: row, newVdot: recompute.newVdot } }
   }
 
   // A strong quality session is a fitness signal. Two consistent signals raise paces.
-  let newVdot = null
+  let newVdot = null, nowPaces = paces
   if (signal) {
-    check(await supabase.from('iron_runs').update({ implied_vdot: signal.impliedVdot }).eq('id', inserted.id))
+    row.implied_vdot = signal.impliedVdot
     const signals = state.runs.filter((r) => r.implied_vdot != null).map((r) => ({ date: r.date, impliedVdot: Number(r.implied_vdot) }))
     signals.push({ date: run.date, impliedVdot: signal.impliedVdot })
     const up = decideVdotUpdate(vdot, signals, todayStr())
     if (up) {
       newVdot = up.newVdot
-      const nextPaces = trainingPaces(up.newVdot)
-      check(await supabase.from('iron_run_plans').update({ current_vdot: up.newVdot, paces: nextPaces, version: (plan.version || 1) + 1 }).eq('id', plan.id))
-      check(await supabase.from('iron_fitness_estimates').insert({ vdot: up.newVdot, source: 'inferred', run_id: inserted.id, date: run.date }))
-      const future = state.sessions.filter((s) => s.date > run.date && s.id !== sessionId)
-      for (const u of repaceSessions(future, nextPaces, up.newVdot, Number(goal.distance_m))) {
-        check(await supabase.from('iron_run_plan_sessions').update(u.patch).eq('id', u.id))
-      }
-      await logActions(true)
-      await logChange(plan.id, 'paces-up', up.reason, { runId: inserted.id })
-      logged.push({ type: 'paces-up', reason: up.reason })
+      nowPaces = trainingPaces(newVdot)
+      change.plan_update = { id: plan.id, current_vdot: newVdot, paces: nowPaces }
+      change.estimate = { vdot: newVdot, source: 'inferred', date: run.date }
+      const future = state.sessions.filter((s) => s.date > run.date && !(session && s.id === session.id))
+      for (const u of repaceSessions(future, nowPaces, newVdot, Number(goal.distance_m))) updates.push(Object.assign({ id: u.id }, u.patch))
+      // The new paces replace the "one more session" message.
+      told = told.filter((a) => a.type !== 'vdot-signal').concat([{ type: 'paces-up', reason: up.reason }])
     }
   }
-  if (!newVdot) await logActions(false)
+  change.changes = told.map(asChange)
 
   // Session changes: rest days, swaps and holds.
-  const upcoming = state.sessions.filter((s) => s.date > run.date && s.status === 'planned' && s.id !== sessionId)
-  const weekVolumeM = [inserted].concat(state.runs).filter((r) => r.date > addDays(run.date, -7) && r.date <= run.date).reduce((t, r) => t + Number(r.distance_m || 0), 0)
+  const upcoming = state.sessions.filter((s) => s.date > run.date && s.status === 'planned' && !(session && s.id === session.id))
+  const weekVolumeM = [row].concat(state.runs).filter((r) => r.date > addDays(run.date, -7) && r.date <= run.date).reduce((t, r) => t + Number(r.distance_m || 0), 0)
   const adjustments = planAdjustments(actions, upcoming, { runDate: run.date, weekVolumeM })
-  for (const a of adjustments) check(await supabase.from('iron_run_plan_sessions').update(a.patch).eq('id', a.id))
-
-  return { actions: logged, adjustments, run: inserted, newVdot }
+  // A hard run swapped for an easy one gets the easy pace too.
+  for (const a of adjustments) updates.push(Object.assign({ id: a.id }, a.patch.type === 'easy' ? { target_pace: nowPaces.easy } : null, a.patch))
+  change.session_updates = updates
+  return { change, result: { actions: told, adjustments, run: row, newVdot } }
 }
 
+/** Remove a run. The session it counted for is planned again. */
 export async function deleteRun(id) {
-  const run = check(await supabase.from('iron_runs').select('plan_session_id').eq('id', id).single())
-  check(await supabase.from('iron_runs').delete().eq('id', id))
-  if (run.plan_session_id) await supabase.from('iron_run_plan_sessions').update({ status: 'planned' }).eq('id', run.plan_session_id)
+  await commit({ delete_run: id })
 }
 
-export async function endGoal(goalId, status) {
-  check(await supabase.from('iron_run_plans').update({ active: false }).eq('goal_id', goalId))
-  check(await supabase.from('iron_run_goals').update({ status }).eq('id', goalId))
+/** status: 'completed' or 'abandoned'. */
+export async function endGoal(status) {
+  await commit({ end_goals: status })
 }
 
 /** VDOT from what the user knows about their running today. */
@@ -297,19 +312,20 @@ export async function personalizePlan() {
   if (out && out.reason === 'limit') return { limit: out.message }
   if (!out || out.source !== 'ai' || !Array.isArray(out.weeks)) return null
 
-  // Re-check: the user may have logged a run while the coach was working.
-  const fresh = check(await supabase.from('iron_run_plans').select('version').eq('id', plan.id).single())
-  if ((fresh.version || 1) !== 1) return null
   const { cal } = builderOptions(goal, { vdot: Number(plan.current_vdot), startWeeklyM: 0, today })
   const doneToday = state.sessions.some((s) => s.date === today && s.status === 'done')
   const fromDate = doneToday ? addDays(today, 1) : today
   const aiPlan = { weeks: out.weeks, paces: out.paces }
   const rows = planToRows(aiPlan, { start: cal.start, fromDate, vdot: Number(plan.current_vdot), goalDistanceM: Number(goal.distance_m) })
-  check(await supabase.from('iron_run_plan_sessions').delete().eq('plan_id', plan.id).eq('status', 'planned').gte('date', fromDate))
-  await insertSessions(plan.id, rows)
-  check(await supabase.from('iron_run_plans').update({ phases: Object.assign(phasesJson(aiPlan, cal), { source: 'ai' }), version: 2 }).eq('id', plan.id))
   const note = out.note || 'Your coach personalized your plan.'
-  await logChange(plan.id, 'personalized', note)
+  const saved = await commit({
+    expect: versionOf(plan), // the runner may have changed the plan while the coach was working
+    clear: { plan_id: plan.id, from: fromDate },
+    sessions: rows.map((r) => Object.assign({ plan_id: plan.id }, r)),
+    plan_update: { id: plan.id, phases: Object.assign(phasesJson(aiPlan, cal), { source: 'ai' }) },
+    changes: [{ plan_id: plan.id, kind: 'personalized', reason: note }],
+  })
+  if (saved === 'stale') return null
   return { note }
 }
 
@@ -351,7 +367,10 @@ export async function applyProposal(proposal) {
   const state = await loadRunning()
   const r = checkProposal(state, proposal)
   if (!r.ok) return r
-  for (const m of r.moves) check(await supabase.from('iron_run_plan_sessions').update({ date: m.toDate }).eq('id', m.id))
-  await logChange(state.plan.id, 'moved', 'Moved at your request: ' + String(proposal.summary || 'your coach rearranged this week.').slice(0, 300))
+  await commit({
+    plan_update: { id: state.plan.id },
+    session_updates: r.moves.map((m) => ({ id: m.id, date: m.toDate })),
+    changes: [{ plan_id: state.plan.id, kind: 'moved', reason: 'Moved at your request: ' + String(proposal.summary || 'your coach rearranged this week.').slice(0, 300) }],
+  })
   return r
 }

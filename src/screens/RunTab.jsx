@@ -15,10 +15,12 @@ import ShareStudio, { postPhoto } from "./ShareStudio";
 import { decodePolyline, safeRoute } from "../lib/shareWidget";
 import RunDetail from "./RunDetail";
 import RouteMap from "../ui/RouteMap";
+import { newId } from "../lib/newId";
+import { whyFailed } from "../services/signedIn";
 import LiveRun, { loadRunDraft, clearRunDraft } from "./LiveRun";
 import { defaultUnits } from "../lib/dates";
 import { HAS_HEALTH, healthState, hideHealthOffer, saveRunToHealth, removeFromHealth, skipHealthRun } from "../services/health";
-import { loadRunning, createGoalAndPlan, logRun, deleteRun, endGoal, adjustAfterGap, vdotFromAssessment, todayStr, planningLevel, personalizePlan } from "../services/running";
+import { loadRunningOrCopy, createGoalAndPlan, logRun, deleteRun, endGoal, adjustAfterGap, vdotFromAssessment, todayStr, planningLevel, personalizePlan } from "../services/running";
 
 const DAY_ABBR = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const DAY_FULL = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -97,10 +99,17 @@ export default function RunTab(props) {
   }
 
   async function refresh() {
-    try { setError(false); setState(await loadRunning()); }
+    try { setError(false); setState(await loadRunningOrCopy(props.userId, setState)); }
     catch (e) { console.error("running", e); setError(true); }
   }
   useEffect(() => { refresh(); }, [props.version]);
+  const behind = error || !!(state && state.offline);
+  useEffect(() => {
+    if (!behind) return;
+    const id = setInterval(refresh, 20000);
+    window.addEventListener("online", refresh);
+    return () => { clearInterval(id); window.removeEventListener("online", refresh); };
+  }, [behind]);
 
   // Opened from Home with something to do.
   const { intent, onIntentDone } = props;
@@ -138,7 +147,7 @@ export default function RunTab(props) {
   async function removeRun(r) {
     const yes = await appConfirm({ title: "Delete Run?", message: state.plan ? "It's removed from your log. Plan changes it caused stay in place." : "It's removed from your log.", confirmLabel: "Delete", danger: true });
     if (!yes) return;
-    try { await deleteRun(r.id); if (r.health_id) skipHealthRun(props.userId, r.health_id); else if (r.source === "gps") removeFromHealth(props.userId, r.id); await refresh(); return true; } catch (e) { props.flash("Could not delete run", "err"); }
+    try { await deleteRun(r.id); if (r.health_id) skipHealthRun(props.userId, r.health_id); else if (r.source === "gps") removeFromHealth(props.userId, r.id); await refresh(); return true; } catch (e) { props.flash("Couldn't delete it: " + whyFailed(e), "err"); }
   }
   async function saveRun(run, sessionId) {
     const session = state.sessions.find((s) => s.id === sessionId);
@@ -209,15 +218,15 @@ export default function RunTab(props) {
   async function onAdjustGap() {
     setBusy(true);
     try { const m = await adjustAfterGap(state, gap); await refresh(); props.flash(m.action === "reassess" ? "Plan rebuilt. Start easy." : "Plan adjusted"); }
-    catch (e) { props.flash("Could not adjust your plan: " + e.message, "err"); }
+    catch (e) { props.flash("Couldn't adjust your plan: " + whyFailed(e), "err"); }
     setBusy(false);
   }
 
   async function onEndGoal() {
     const yes = await appConfirm({ title: "End This Goal?", message: "Your plan stops here. Your runs and fitness history stay in your log.", confirmLabel: "End Goal", danger: true });
     if (!yes) return;
-    try { await endGoal(goal.id, raceDone ? "completed" : "abandoned"); await refresh(); }
-    catch (e) { props.flash("Could not end goal", "err"); }
+    try { await endGoal(raceDone ? "completed" : "abandoned"); await refresh(); }
+    catch (e) { props.flash("Couldn't end it: " + whyFailed(e), "err"); }
   }
 
   return (
@@ -665,6 +674,7 @@ function LogRunSheet(props) {
   const [isRace, setIsRace] = useState(!!(planned && (planned.type === "race" || planned.type === "time-trial")));
   const [err, setErr] = useState("");
   const [saving, setSaving] = useState(false);
+  const [saveId] = useState(() => (rec && rec.saveId) || newId()); // the same on every try, so a run can't save twice
 
   // Match the run to a planned session on that day, unless one was chosen.
   const match = planned && planned.date === date ? planned : sessions.find((s) => s.date === date && s.type !== "strength" && s.status !== "done");
@@ -691,12 +701,14 @@ function LogRunSheet(props) {
     setSaving(true);
     try {
       await props.onSave({
+        id: saveId,
         source: rec ? rec.source || "gps" : "manual", startedAt: rec ? rec.startedAt : null, healthId: rec ? rec.healthId : null, avgHr: rec ? rec.avgHr : null, device: rec ? rec.device : null, route: rec ? rec.route : null, splits: rec ? rec.splits : null, climbM: rec ? rec.climbM : null,
         date, distanceM: Math.round(distanceM), durationS, rpe, pain, notes: notes.trim(), isRace,
         workPaceSPerKm: quality && wp > 0 ? (units === "mi" ? wp / KM_PER_MI : wp) : null,
       }, match ? match.id : null);
     } catch (e) {
-      setErr("Couldn't save your run: " + (e.message || "try again"));
+      const why = whyFailed(e);
+      setErr(rec && !rec.healthId && /connection/.test(why) ? "You're offline. Your run is safe on this phone, so you can close this and save it later." : "Couldn't save your run: " + why + ".");
       setSaving(false);
     }
   }
@@ -963,7 +975,7 @@ function RunSetup(props) {
       await createGoalAndPlan({ distanceM, targetTimeS: finalTarget, goalDate, vdot: assessment.vdot, vdotSource: assessment.source, setup: setupData });
       props.onDone();
     } catch (e) {
-      setErr("Couldn't build your plan: " + (e.message || "try again"));
+      setErr("Couldn't build your plan: " + whyFailed(e) + ".");
       setSaving(false);
     }
   }

@@ -47,9 +47,10 @@ export function signInName(user) {
 }
 
 /** What to say before signing out, or null when there's nothing to warn about. */
-export function signOutNotice({ draft, unsent, login, handle }) {
+export function signOutNotice({ draft, workouts, unsent, login, handle }) {
   const lines = [];
   if (draft) lines.push("Your workout in progress stays on this phone until you sign back in.");
+  if (workouts) lines.push((workouts === 1 ? "1 finished workout hasn't" : workouts + " finished workouts haven't") + " synced yet. Sign back in on this phone to finish.");
   if (unsent === 1) lines.push("1 Timer session hasn't synced yet. It will sync when you sign back in on this phone.");
   if (unsent > 1) lines.push(unsent + " Timer sessions haven't synced yet. They will sync when you sign back in on this phone.");
   if (login && handle && login !== handle) lines.push("You sign in with @" + login + ", not @" + handle + ".");

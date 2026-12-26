@@ -36,6 +36,12 @@ import { workSets, bestSet, getLast, toggleSet, nextSet, cleanExercises } from "
 import { DEFAULT_REST, restSecondsFrom, newRest, restLeft, adjustedRest, saveRest, loadRest } from "./lib/rest";
 import { readLocal, writeLocal, clearLocal, claimOldData, hasDraft, signInName, signOutNotice } from "./lib/localData";
 import { flushPending, pendingSessions } from "./services/stopwatch";
+import { loadLog, sendWorkouts, keepWorkout, waitingWorkouts } from "./services/workouts";
+import { withWaiting, byDate } from "./lib/workoutQueue";
+import { saveCopy, readCopy, forgetCopies } from "./services/phoneCopy";
+import { keptSession, whyFailed, withTimeout, signedIn } from "./services/signedIn";
+import { DEFAULT_WEIGHT, EMPTY_PROFILE, profileFrom, settingsPatch, changedKeys } from "./lib/settings";
+import { newId } from "./lib/newId";
 import { HAS_HEALTH, healthState, checkHealth, saveLiftToHealth, removeFromHealth } from "./services/health";
 import HealthSheet from "./screens/HealthSheet";
 import SocialRow from "./ui/SocialRow";
@@ -44,7 +50,6 @@ import { shareImage, saveImage } from "./services/shareImage";
 installViewportVars();
 
 // ─── Config ───
-const DEFAULT_WEIGHT = 180;
 const BAR_WEIGHT = 45;
 const PLATES = [45, 35, 25, 10, 5, 2.5];
 
@@ -388,7 +393,8 @@ export default function App() {
     let active = true;
     // Runs before any screen reads what's saved on the phone.
     let opened = false; // true once we know who was signed in when the app opened
-    const enter = (s) => {
+    const enter = (live) => {
+      const s = live || keptSession(); // still signed in, just no connection to renew it
       if (s) claimOldData(s.user.id, !opened);
       else endWorkoutCard(); // signed out: nobody's workout stays on the lock screen
       opened = true;
@@ -491,13 +497,16 @@ function Main(props) {
   const [panel, setPanel] = useState(null); // notifications, friends, alerts, or { post }
   const [foodVersion, setFoodVersion] = useState(0); // goes up when a meal changes
   const capture = useRef(null);
-  const settingsRef = useRef({}); // settings exactly as stored, so unknown keys survive a save
-  const profileFailed = useRef(false);
+  const stored = useRef(null); // the profile as the database last had it, so a save sends only what changed
+  const fresh = useRef(false); // true once this session has loaded the real thing, not just the copy on this phone
+  const loadedAt = useRef(0);
   const [loading, setLoading] = useState(true);
   const [workouts, setWorkouts] = useState([]);
-  const [profile, setProfileState] = useState({ weight: DEFAULT_WEIGHT, proteinTarget: null, calorieTarget: null, restSeconds: 120, username: "", avatar: "", shareConfig: { duration: true, location: false, volume: true, topSets: true, weights: true }, customExercises: [], customRecipes: [], activeSplits: [], weekSchedule: [] });
+  const [profile, setProfileState] = useState(EMPTY_PROFILE);
   const [toast, setToast] = useState(null);
   const [dbOk, setDbOk] = useState(true);
+  const [hasLog, setHasLog] = useState(false); // real data or the copy, so an empty log is never shown as theirs
+  const [waiting, setWaiting] = useState(() => waitingWorkouts(USER_ID).length); // finished workouts still only on this phone
   const [showSettings, setShowSettings] = useState(false);
   const [rest, setRest] = useState(() => loadRest(USER_ID, Date.now())); // { endsAt, total } while resting
 
@@ -532,8 +541,9 @@ function Main(props) {
   // The Coach chat is deleted.
   async function onSignOut() {
     if (pendingSessions(USER_ID).length) await Promise.race([flushPending(USER_ID).catch(() => {}), new Promise((r) => setTimeout(r, 4000))]);
+    if (waitingWorkouts(USER_ID).length) await withTimeout(sendWorkouts(USER_ID, workoutSent), 6000).catch(() => {});
     const me = social.state.me;
-    const notice = signOutNotice({ draft: hasDraft(USER_ID) || !!loadRunDraft(USER_ID), unsent: pendingSessions(USER_ID).length, login: props.login, handle: me && me.username });
+    const notice = signOutNotice({ draft: hasDraft(USER_ID) || !!loadRunDraft(USER_ID), workouts: waitingWorkouts(USER_ID).length, unsent: pendingSessions(USER_ID).length, login: props.login, handle: me && me.username });
     if (notice && !(await appConfirm({ title: "Sign Out?", message: notice, confirmLabel: "Sign Out", cancelLabel: "Stay" }))) return;
     let error = null;
     await Promise.race([disconnectAlerts(), new Promise((r) => setTimeout(r, 3000))]);
@@ -541,7 +551,10 @@ function Main(props) {
     try { error = (await supabase.auth.signOut()).error; } catch (e) { error = e; }
     if (error) { flash("Couldn't sign out. Check your connection and try again.", "err"); return; }
     clearLocal("ff-chat", USER_ID);
+    signedOut.current = true; // or the next save would put the copy back
+    forgetCopies(USER_ID);
   }
+  const signedOut = useRef(false);
 
   useEffect(() => { saveRest(rest, USER_ID); setRestAlert(rest, nextSetText()); setCardRest(rest); }, [rest, USER_ID]);
   // Sets ticked and rests skipped on the lock screen while the app was asleep.
@@ -601,142 +614,185 @@ function Main(props) {
     flash("Rest is over");
   }
 
-  // Load everything on mount
-  useEffect(() => {
-    registerCustomExercises([]); // not the last person's
-    (async () => {
-      try {
-        const r1 = await supabase.from("iron_workouts").select("*").eq("user_id", USER_ID).order("date", { ascending: false }).limit(200);
-        if (r1.error) throw r1.error;
-        const w = (r1.data || []).map((r) => ({ id: r.id, date: r.date, exercises: r.exercises }));
-        w.reverse();
-        setWorkouts(w);
-        // profile is optional; failure here should not break the app
-        let loadedProfile = { username: "", avatar: "" };
-        try {
-          const r3 = await supabase.from("iron_profiles").select("*").eq("user_id", USER_ID).limit(1);
-          if (r3.error) throw r3.error;
-          if (r3.data && r3.data[0]) {
-            const row = r3.data[0];
-            const s = row.settings || {};
-            settingsRef.current = s;
-            const customExercises = Array.isArray(s.customExercises) ? s.customExercises : [];
-            const customRecipes = Array.isArray(s.customRecipes) ? s.customRecipes : [];
-            const activeSplits = Array.isArray(s.activeSplits) ? s.activeSplits : [];
-            const weekSchedule = Array.isArray(s.weekSchedule) ? s.weekSchedule : [];
-            registerCustomExercises(customExercises);
-            loadedProfile = { username: typeof s.username === "string" ? s.username : "", avatar: typeof s.avatar === "string" ? s.avatar : "" };
-            const extra = {};
-            EXTRA_SETTINGS.forEach((k) => { if (s[k] !== undefined) extra[k] = s[k]; });
-            setProfile(Object.assign(extra, {
-              id: row.id,
-              weight: Number(s.weight) || Number(row.weight) || DEFAULT_WEIGHT,
-              proteinTarget: s.proteinTarget != null ? Number(s.proteinTarget) : null,
-              calorieTarget: s.calorieTarget != null ? Number(s.calorieTarget) : null,
-              restSeconds: restSecondsFrom(s.restSeconds),
-              username: typeof s.username === "string" ? s.username : "",
-              avatar: typeof s.avatar === "string" ? s.avatar : "",
-              shareConfig: (s.shareConfig && typeof s.shareConfig === "object") ? s.shareConfig : { duration: true, location: false, volume: true, topSets: true, weights: true },
-              customExercises,
-              customRecipes,
-              activeSplits,
-              weekSchedule,
-            }));
-          }
-          if (needsOnboarding({ profile: profileRef.current, workouts: w })) setSetup("first");
-        } catch (e) {
-          // The log still works. Saving settings is off, or it would replace the ones that didn't load.
-          console.error("profile", e);
-          profileFailed.current = true;
-        }
-        setDbOk(true);
-        if (!profileFailed.current) social.ensurePublicProfile(loadedProfile).then(social.loadSocial);
-      } catch (e) {
-        console.error("DB:", e);
-        profileFailed.current = true;
-        flash("Couldn't connect. Check your internet.", "err");
-        setDbOk(false);
-      }
-      setLoading(false);
-      if (runInterrupted(USER_ID)) go("run", { type: "live" }); // straight back into the run
-    })();
-  }, [USER_ID]);
-
-  async function saveWorkout(workout, skipped) {
+  // Everything loads from the database. With no connection it comes from the copy on this phone.
+  const logChanges = useRef(0); // goes up when a workout is saved, edited or deleted here
+  const refreshing = useRef(null);
+  const cutOff = useRef(false);
+  function refresh() {
+    if (!refreshing.current) refreshing.current = refreshNow().finally(() => { refreshing.current = null; });
+    return refreshing.current;
+  }
+  async function refreshNow() {
+    const first = !fresh.current;
     try {
-      const res = await supabase.from("iron_workouts").insert({ user_id: USER_ID, date: workout.date, exercises: workout.exercises }).select().single();
-      if (res.error) throw res.error;
-      setWorkouts((prev) => prev.concat([{ id: res.data.id, date: res.data.date, exercises: res.data.exercises }]));
-      clearLocal("ff-draft", USER_ID);
-      flash("Workout saved" + (skipped ? ". Left out " + skipped + (skipped === 1 ? " set" : " sets") + " you didn't do" : "!"));
-      markRunnerStrengthDone(workout.date).catch(() => {}); // counts for the running plan's strength day
-      return res.data.id || true;
+      await sendWorkouts(USER_ID, workoutSent).catch(() => {});
+      let log, seen, before;
+      do { seen = logChanges.current; before = stored.current; log = await withTimeout(loadLog(USER_ID), 30000); } while (seen !== logChanges.current); // something changed while it loaded
+      if (signedOut.current) return true;
+      setWorkouts(withWaiting(log.workouts, waitingWorkouts(USER_ID)));
+      if (stored.current === before) showProfile(profileFrom(log.row)); // a save that finished meanwhile is newer
+      fresh.current = true; loadedAt.current = Date.now();
+      setHasLog(true); setDbOk(true);
+      if (first) {
+        if (needsOnboarding({ profile: profileRef.current, workouts: log.workouts })) setSetup("first");
+        social.ensurePublicProfile(profileRef.current).then(social.loadSocial);
+        flushPending(USER_ID).catch(() => {}); // Timer sessions
+        setRunVersion((v) => v + 1);
+      }
+      if (cutOff.current) { // these gave up while there was no connection
+        cutOff.current = false;
+        setFoodVersion((v) => v + 1);
+        if (!first) social.loadSocial();
+        social.loadFeed();
+      }
+      return true;
     } catch (e) {
-      flash("Save failed: " + e.message, "err");
+      console.warn("DB:", e);
+      setDbOk(false);
+      cutOff.current = true;
       return false;
     }
+  }
+  function showProfile(p) {
+    // Anything being saved right now stays on screen.
+    const mine = stored.current ? changedKeys(stored.current, profileRef.current) : {};
+    stored.current = p;
+    registerCustomExercises(p.customExercises);
+    setProfile(Object.assign({}, p, saving.current ? mine : null));
+  }
+  const saving = useRef(0); // settings saves on their way
+
+  useEffect(() => {
+    registerCustomExercises([]); // not the last person's
+    let on = true;
+    const open = () => { setLoading(false); if (runInterrupted(USER_ID)) go("run", { type: "live" }); }; // straight back into the run
+    (async () => {
+      const load = refresh();
+      // A slow connection doesn't hold anyone up when there's a copy here.
+      const quick = await Promise.race([load, new Promise((r) => setTimeout(() => r(null), 2000))]);
+      if (!quick && !fresh.current) {
+        const copy = await readCopy("log", USER_ID);
+        if (on && copy && !fresh.current) {
+          setWorkouts(withWaiting(copy.workouts, waitingWorkouts(USER_ID)));
+          showProfile(copy.profile);
+          setHasLog(true);
+        } else if (on && !copy) {
+          await load;
+          if (!fresh.current) setWorkouts(withWaiting([], waitingWorkouts(USER_ID)));
+        }
+      }
+      if (on) open();
+    })();
+    return () => { on = false; };
+  }, [USER_ID]);
+
+  // Catch up when the connection returns or the app comes back to the front.
+  useEffect(() => {
+    if (loading) return;
+    const old = () => Date.now() - loadedAt.current > 10 * 60000;
+    const check = () => { if (document.visibilityState === "visible" && (!dbOk || !fresh.current || waiting || old())) refresh(); };
+    const id = !dbOk || waiting ? setInterval(check, 20000) : null;
+    window.addEventListener("online", check);
+    document.addEventListener("visibilitychange", check);
+    return () => { clearInterval(id); window.removeEventListener("online", check); document.removeEventListener("visibilitychange", check); };
+  }, [loading, dbOk, waiting, USER_ID]);
+
+  useEffect(() => { if (hasLog && !signedOut.current) saveCopy("log", USER_ID, { workouts, profile: stored.current }); }, [hasLog, workouts, profile, USER_ID]);
+
+  function workoutSent(q) {
+    logChanges.current += 1;
+    setWaiting(waitingWorkouts(USER_ID).length);
+    if (!q.deleted) markRunnerStrengthDone(q.date).catch(() => {}); // counts for the running plan's strength day
+  }
+
+  async function saveWorkout(workout, skipped) {
+    // Kept on the phone first, then sent. Whatever happens to the connection, it's saved.
+    const w = { id: newId(), date: workout.date, exercises: workout.exercises, at: new Date().toISOString() };
+    const left = skipped ? ". Left out " + skipped + (skipped === 1 ? " set" : " sets") + " you didn't do" : "";
+    const kept = keepWorkout(USER_ID, w);
+    try {
+      if (kept) await withTimeout(sendWorkouts(USER_ID, workoutSent), 8000);
+      else { // the phone is out of space, so it has to go straight to the database
+        await signedIn(USER_ID);
+        const res = await supabase.from("iron_workouts").insert({ id: w.id, user_id: USER_ID, date: w.date, exercises: w.exercises });
+        if (res.error) throw res.error;
+      }
+    } catch (e) {
+      if (!kept) { flash("Couldn't save. " + whyFailed(e) + ".", "err"); return false; }
+    }
+    logChanges.current += 1;
+    setWorkouts((prev) => prev.concat([w]).sort(byDate));
+    clearLocal("ff-draft", USER_ID);
+    const here = waitingWorkouts(USER_ID).some((q) => q.id === w.id);
+    setWaiting(waitingWorkouts(USER_ID).length);
+    if (here) { setDbOk(false); cutOff.current = true; }
+    flash(here ? "Saved. It syncs when you're online" : "Workout saved" + (left || "!"));
+    return w.id;
+  }
+
+  /** A workout that hasn't reached the database yet is changed here, and goes out changed. */
+  function changeWaiting(id, entry) {
+    const q = waitingWorkouts(USER_ID).find((x) => x.id === id);
+    if (!q || !keepWorkout(USER_ID, Object.assign({}, q, entry))) return false;
+    sendWorkouts(USER_ID, workoutSent).catch(() => {});
+    return true;
   }
 
   async function updateWorkout(id, patch) {
     try {
-      const res = await supabase.from("iron_workouts").update({ date: patch.date, exercises: patch.exercises }).eq("id", id);
-      if (res.error) throw res.error;
-      setWorkouts((prev) => prev.map((w) => (w.id === id ? { id, date: patch.date, exercises: patch.exercises } : w)).sort((a, b) => a.date.localeCompare(b.date)));
+      if (!changeWaiting(id, { date: patch.date, exercises: patch.exercises })) {
+        await signedIn(USER_ID);
+        const res = await supabase.from("iron_workouts").update({ date: patch.date, exercises: patch.exercises }).eq("id", id);
+        if (res.error) throw res.error;
+      }
+      logChanges.current += 1;
+      setWorkouts((prev) => prev.map((w) => (w.id === id ? Object.assign({}, w, { date: patch.date, exercises: patch.exercises }) : w)).sort(byDate));
       flash("Workout updated");
       return true;
     } catch (e) {
-      flash("Update failed: " + e.message, "err");
+      flash("Update failed: " + whyFailed(e), "err");
       return false;
     }
   }
 
   async function deleteWorkout(id) {
     try {
-      const res = await supabase.from("iron_workouts").delete().eq("id", id);
-      if (res.error) throw res.error;
+      // It may have reached the database with the reply lost, so the delete is sent too.
+      if (!changeWaiting(id, { deleted: true })) {
+        await signedIn(USER_ID);
+        const res = await supabase.from("iron_workouts").delete().eq("id", id);
+        if (res.error) throw res.error;
+      }
+      logChanges.current += 1;
       setWorkouts((prev) => prev.filter((w) => w.id !== id));
       removeFromHealth(USER_ID, id);
       flash("Workout deleted");
-    } catch (e) { flash("Delete failed", "err"); }
+    } catch (e) { flash("Couldn't delete it: " + whyFailed(e), "err"); }
   }
 
-  // Single source of truth: write the whole settings object so nothing is dropped.
+  // Sends only what changed, so a change made on another device stays.
   async function persistProfile(next) {
-    if (profileFailed.current) throw new Error("your settings didn't load. Close the app, open it again and retry.");
-    const before = profileRef.current;
+    let before = profileRef.current;
+    if (!fresh.current) {
+      const mine = changedKeys(before, next);
+      if (!(await refresh())) throw new Error("you're offline");
+      before = profileRef.current;
+      next = Object.assign({}, before, mine);
+    }
+    const patch = settingsPatch(stored.current, next);
     profileRef.current = next;
-    const extra = {};
-    EXTRA_SETTINGS.forEach((k) => { if (next[k] !== undefined) extra[k] = next[k]; });
-    const settings = Object.assign({}, settingsRef.current, extra, {
-      weight: next.weight,
-      proteinTarget: next.proteinTarget,
-      calorieTarget: next.calorieTarget,
-      restSeconds: next.restSeconds,
-      username: next.username || "",
-      avatar: next.avatar || "",
-      shareConfig: next.shareConfig || { duration: true, location: false, volume: true, topSets: true, weights: true },
-      customExercises: next.customExercises || [],
-      customRecipes: next.customRecipes || [],
-      activeSplits: next.activeSplits || [],
-      weekSchedule: next.weekSchedule || [],
-    });
-    let id = before.id;
+    saving.current += 1;
     try {
-      if (id) {
-        const res = await supabase.from("iron_profiles").update({ weight: next.weight, settings }).eq("id", id);
-        if (res.error) throw res.error;
-      } else {
-        const res = await supabase.from("iron_profiles").insert({ user_id: USER_ID, weight: next.weight, settings }).select().single();
-        if (res.error) throw res.error;
-        id = res.data.id;
-      }
+      await signedIn(USER_ID);
+      const res = await supabase.rpc("iron_save_settings", { p_patch: patch, p_weight: patch.weight === undefined ? null : patch.weight });
+      if (res.error) throw res.error;
+      stored.current = Object.assign({}, stored.current, patch, { id: res.data || stored.current.id });
     } catch (e) {
       if (profileRef.current === next) profileRef.current = before;
-      throw e;
-    }
-    settingsRef.current = settings;
+      throw new Error(whyFailed(e));
+    } finally { saving.current -= 1; }
     // If another save started meanwhile, it already includes this one.
-    setProfile(Object.assign({}, profileRef.current, { id }));
+    setProfile(Object.assign({}, profileRef.current, { id: stored.current.id }));
     return true;
   }
 
@@ -899,7 +955,7 @@ function Main(props) {
           </button>
         ) : <h1 style={{ fontSize: 20, fontWeight: 700, margin: 0 }}>Forward<span style={{ color: "#1a73e8" }}>Fit</span></h1>}
         <div style={{ display: "flex", alignItems: "center", gap: 2 }}>
-          {!dbOk && <span style={{ fontSize: 11, color: "#dc2626", fontWeight: 600, marginRight: 4 }}>Offline</span>}
+          {(!dbOk || waiting > 0) && <span style={{ fontSize: 11.5, color: "#92400e", background: "#fef3c7", borderRadius: 9, padding: "4px 9px", fontWeight: 700, marginRight: 2, whiteSpace: "nowrap" }}>{dbOk ? "Syncing" : "Offline"}</span>}
           <button onClick={() => go("coach")} aria-label="Coach" style={Object.assign({}, headBtn, tab === "coach" ? { color: "#1a73e8" } : null)}>
             <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" /></svg>
           </button>
@@ -912,7 +968,8 @@ function Main(props) {
       </header>
 
       <div style={{ padding: "16px 20px" }}>
-        {tab === "home" && <HomeTab profile={profile} workouts={workouts} splits={currentSplits} weekSchedule={profile.weekSchedule || []} draft={draftSummary(USER_ID, currentSplits)} runDraft={loadRunDraft(USER_ID)} capture={capture} version={foodVersion} runVersion={runVersion} healthRuns={healthRuns} social={social} go={go} onGoals={dbOk ? () => setSetup("edit") : null} />}
+        {!hasLog && <LogMissing onRetry={refresh} />}
+        {tab === "home" && <HomeTab userId={USER_ID} profile={profile} workouts={workouts} splits={currentSplits} weekSchedule={profile.weekSchedule || []} draft={draftSummary(USER_ID, currentSplits)} runDraft={loadRunDraft(USER_ID)} capture={capture} version={foodVersion} runVersion={runVersion} healthRuns={healthRuns} social={social} go={go} onGoals={dbOk ? () => setSetup("edit") : null} />}
         {tab === "workout" && <WorkoutTab key={draftVersion} intent={intent} onIntentDone={() => setIntent(null)} onTimer={() => go("timer")} onAddSplit={addSplit} onUpdateSplit={updateSplit} onApplyPlan={applyPlan} userId={USER_ID} workouts={workouts} onSave={saveWorkout} onUpdate={updateWorkout} onDelete={deleteWorkout} flash={flash} startRest={startRest} stopRest={stopRest} restSeconds={profile.restSeconds || DEFAULT_REST} restOn={restOn} onRestSwitch={switchRest} onCreateExercise={addCustomExercise} splits={currentSplits} weekSchedule={profile.weekSchedule || []} onSaveSchedule={saveSchedule} onSyncSplit={syncSplitFromWorkout} profile={profile} onSaveProfile={updateProfile} onPost={social.createPost} />}
         {tab === "run" && <RunTab userId={USER_ID} version={runVersion} healthRuns={healthRuns} onHealthRun={(id) => setHealthRuns((l) => l.filter((r) => r.healthId !== id))} onSaved={(id) => { setHealthRuns((l) => l.filter((r) => r.healthId !== id)); if (HAS_HEALTH) lookForRuns().catch(() => {}); }} onHealth={() => setPanel("health")} weightLb={profile.heightIn ? profile.weight : null} flash={flash} intent={intent} onIntentDone={() => setIntent(null)} onPost={social.createPost} autoPost={!!profile.autoPost} handle={(social.state.me && social.state.me.username) || profile.username} />}
         {tab === "food" && <FoodTab profile={profile} capture={capture} version={foodVersion} flash={flash} onSaveProfile={updateProfile} onGoals={() => setSetup("edit")} />}
@@ -950,8 +1007,19 @@ function Main(props) {
   );
 }
 
-// Settings beyond the original ones. Anything added here is loaded and saved with the profile.
-const EXTRA_SETTINGS = ["goals", "level", "equipment", "liftDays", "runDays", "sex", "age", "heightIn", "carbTarget", "fatTarget", "onboardedAt", "autoPost", "aiFoodOk"];
+/** Opened with no connection on a phone that has no copy yet. */
+function LogMissing(props) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <div role="alert" style={{ display: "flex", alignItems: "center", gap: 14, background: "#fffbeb", border: "1px solid #fde68a", borderRadius: 16, padding: "14px 16px", marginBottom: 16 }}>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontSize: 15, fontWeight: 700, color: "#92400e" }}>Your Log Didn't Load</div>
+        <div style={{ fontSize: 13.5, color: "#92400e", marginTop: 2 }}>It's safe. You can still log a workout.</div>
+      </div>
+      <button disabled={busy} onClick={async () => { setBusy(true); await props.onRetry(); setBusy(false); }} style={{ background: "#92400e", color: "#fff", border: "none", borderRadius: 11, padding: "0 16px", minHeight: 44, fontSize: 14, fontWeight: 700, whiteSpace: "nowrap" }}>{busy ? "Trying..." : "Try Again"}</button>
+    </div>
+  );
+}
 const MAIN_TABS = [
   { id: "home", label: "Home", d: "M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z" },
   { id: "workout", label: "Lift", d: "M6.5 7v10M17.5 7v10M3 9.5v5M21 9.5v5M6.5 12h11" },

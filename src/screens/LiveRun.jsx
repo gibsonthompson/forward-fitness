@@ -8,6 +8,7 @@ import { startLocation, keepAwake, forgetPoints, say, RECORDS_WHEN_LOCKED } from
 import RouteMap from "../ui/RouteMap";
 import { INK, MUTED, FAINT, ACCENT } from "../ui/form";
 import { offRouteM, offCount, isOff } from "../lib/routeGuide";
+import { newId } from "../lib/newId";
 import { readLocal, writeLocal, clearLocal } from "../lib/localData";
 
 const KEY = "ff-run-draft";
@@ -131,12 +132,14 @@ export default function LiveRun(props) {
     await gps.current.flush();
     const t = ref.current;
     if (!t) return;
+    // Kept with the run, so saving it again after a restart can't make a second copy. Running on makes it a new one.
+    if (!t.saveId || t.saveAtM !== t.distanceM) update((x) => Object.assign({}, x, { saveId: newId(), saveAtM: x.distanceM }));
     saveNow();
     if (t.distanceM < 100 || t.movingS < 60) {
       if (await appConfirm({ title: "Too Short to Save", message: "A run needs at least a minute and 100 meters.", confirmLabel: "Discard Run", cancelLabel: "Keep Going", danger: true })) { ref.current = null; clearRunDraft(userId); onClose(); }
       return;
     }
-    onFinish(finishTrack(t, Date.now()), session);
+    onFinish(Object.assign(finishTrack(t, Date.now()), { saveId: ref.current.saveId }), session);
   }
 
   const shown = track ? track.distanceM / unitM : 0;
