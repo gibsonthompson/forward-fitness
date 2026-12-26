@@ -1,12 +1,15 @@
 # GPS Run Tracking and Apple Watch Plan
 
-**Status:** version 1 of the screen is built (December 25, 2026) and records **only while the app is open and the screen is on**. It has not been tried on a real run.
+**Status:** recording with the phone locked is built (December 25, 2026) and goes out in build 3. **It has never been tried on a real phone.** Locked runs have only been simulated in a browser.
 
-**What's next, and it needs native code:** recording with the phone locked.
-1. Compare `@capacitor-community/background-geolocation` and `@capgo/background-geolocation` on a known course.
-2. Add the plugin inside `src/services/location.js` only, and set `RECORDS_WHEN_LOCKED` to true. Nothing else should need to change.
-3. In the Xcode project: turn on the location background mode and add the "always" permission message.
-4. Run the checklist in section 6.
+**How it works:** our own small recorder, not a plugin package. The current versions of both packages named in section 3.1 need Capacitor 9, and they send points to the web page, which iOS can freeze while the phone is locked.
+- `ios/App/App/RunLocationPlugin.swift` records in the background and keeps every point on the phone, in `PointLog.swift`. `AppViewController` registers it.
+- The page asks for everything newer than its last point when it wakes up (`src/services/location.js`). Nothing is lost if the page was frozen or reloaded.
+- It only needs **While Using** permission. iOS shows a blue location indicator during a run. Paused runs let the phone sleep.
+- If the app itself is closed mid-run, the run is paused at its last moment and offered again on reopening. Swiping the app closed stops recording, and iOS gives no way around that with this permission.
+- In a browser it still records only with the screen on.
+
+**What's next:** a real run with the checklist in section 6, then tune the accuracy limits in `runTracker.js` from what it shows.
 
 **Built so far:** `src/screens/LiveRun.jsx` (screen), `src/lib/runTracker.js` (distance, pace, splits, standing still, bad points), `src/services/location.js` (location source). Runs save with `source = 'gps'`, the route, splits and moving time. The run is kept on the phone every 5 seconds, so a crash doesn't lose it. Routes are never put in posts.
 
@@ -49,7 +52,7 @@ Ship and test each phase on TestFlight before starting the next.
 
 - **Location source:**
   - A location-provider interface (`start()`, `stop()`, `pause()`, `resume()`, `onPoint(cb)`) so the implementation can be swapped.
-  - Native: `@capacitor-community/background-geolocation`.
+  - Native: our own recorder (see the top of this file). The original idea was `@capacitor-community/background-geolocation` or `@capgo/background-geolocation`.
   - Web fallback: `watchPosition`.
 - **iOS setup:**
   - Location usage descriptions in `Info.plist` (when-in-use, and always-and-when-in-use).

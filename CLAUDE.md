@@ -25,7 +25,8 @@ Current status, open decisions and next steps: @docs/HANDOFF.md (update it at th
 - **Round 3 (iPhone blockers) is built** and in the first TestFlight build. Not yet tried on a device.
 - **1.0.0 build 1 was uploaded to TestFlight on December 25.** App Store Connect listing exists. Raise `CURRENT_PROJECT_VERSION`, then run `ios/release/upload.sh` for the next one.
 - **Build 2 (December 25)** adds first-time setup, a Home tab with the friends feed, food tracking, comments, in-app notifications and a live run screen.
-- **Next native round:** GPS recording with the phone locked, and lock-screen alerts. Both need native code in the Xcode project.
+- **Build 3 (December 25)** records runs with the phone locked, using our own Swift recorder (`ios/App/App/RunLocationPlugin.swift`). Never tried on a real run.
+- **Next native round:** lock-screen alerts. They need an Apple push key and a sender on the server.
 - **The `ios/` folder exists** (Swift packages, iPhone only, portrait, 1.0.0 build 1). Run `npm run cap:sync` after every change to the app, before building in Xcode.
 - **The Mac is on macOS 27.3.1 with Xcode 27.3** in Applications. Don't run the iPhone simulator, it overloads this Mac.
 
@@ -44,7 +45,7 @@ Forward Fitness is a training app built around one idea: **progressive overload*
 3. Log each set fast (weight, reps, check it off). The rest timer starts on its own.
 4. See the proof: strength trends, weekly volume, personal records, streaks.
 
-**The second pillar (running, live with runs logged by hand):** a running coach that takes a goal like "run a 20-minute 5K", builds a personal training plan backed by real exercise science, and adjusts the plan after every run you log. GPS tracking and AI routes are not built. See `docs/running-coach.md`.
+**The second pillar (running, live with runs logged by hand):** a running coach that takes a goal like "run a 20-minute 5K", builds a personal training plan backed by real exercise science, and adjusts the plan after every run you log. GPS recording is built but unproven on a real run. AI routes are not built. See `docs/running-coach.md`.
 
 Every feature should help someone train consistently, beat last time, or see their progress. Social, sharing and chat support that loop. They are not the point.
 

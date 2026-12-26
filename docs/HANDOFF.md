@@ -10,7 +10,9 @@ Read this after `CLAUDE.md`, `docs/MASTER-CONTEXT.md` and `docs/AUDIT.md`. The m
 
 **December 25, second session:** Gibson installed build 1 and Choose Workout did nothing for a new account (it opened a list below the screen). Built since: the Choose Workout sheet, first-time setup, Home, Food, comments, in-app notifications and the live run screen. The `iron_food_and_social` migration is live, and its rules check passed 23 of 23. Checked in a browser with a fake database. **Never run for real:** a meal estimate from the AI, GPS on a phone, two people using the feed.
 
-**Next native round:** GPS with the phone locked, and lock-screen alerts. See `docs/run-tracking.md`.
+**December 25, third session:** runs record with the phone locked, in build 3. Simulated only: a 40 minute locked stretch, a reload and a closed app all kept the run. **Never tried on a real phone.** How it works is at the top of `docs/run-tracking.md`. The iPhone privacy manifest now declares precise location and fitness data, so the App Store privacy answers must match.
+
+**Next native round:** lock-screen alerts (Apple push key, push entitlement, a sender on the server).
 
 **Last session (December 24):** full audit, the Pro plan added (`docs/PRO-PLAN.md`), and AI usage limits built. The `iron_ai_usage` migration is live in Supabase. The code was pushed the same day.
 
@@ -138,7 +140,7 @@ All known problems are in `docs/AUDIT.md`. Notes that don't fit there:
 
 1. Done: audit round 1.
 2. Done: audit round 2. For database work use the `supabase-forward` MCP server, which has no confirmation box.
-3. Phone test of build 2: setup, a meal photo, a short run with the screen on, a friend's post and comment, plus sign in, a full workout, rest timer with the phone locked, Coach, Share and Save Image, profile photo from the camera, nearby places, keyboard, notch and home bar.
+3. Phone test of build 3: a 10+ minute run with the phone locked, compared with a known distance, then setup, a meal photo, a friend's post and comment, plus sign in, a full workout, rest timer with the phone locked, Coach, Share and Save Image, profile photo from the camera, nearby places, keyboard, notch and home bar.
 
 **To reproduce the bugs safely:** build the app, serve it on port 3107, and use Playwright with every Supabase request faked. Never test against live data.
 

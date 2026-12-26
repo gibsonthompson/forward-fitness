@@ -60,13 +60,13 @@ Sharing and friends support those two. The destination is a premium iPhone app w
 | Friends, feed, Props, comments, notifications | Built. Notifications are **inside the app only**. Report and block are **not built** and are needed before public launch |
 | Share card | Live, basic |
 | iOS project (`ios/` folder) | **Build 1 uploaded to TestFlight** December 25. Not yet tried on a device |
-| GPS run tracking | **Screen-on version built**, never tried on a real run. Recording with the phone locked needs native code and is next |
+| GPS run tracking | **Built, including with the phone locked** (build 3). Never tried on a real run |
 | AI running routes | **Not built.** New |
 | Live Activity, Apple Health, Apple Watch | **Not built** |
 | AI usage limits | **Built.** All limits are in `server/aiLimits.js` |
 | Forward Fitness Pro | **Not built.** Plan in [docs/PRO-PLAN.md](PRO-PLAN.md), code changes in `docs/AUDIT.md` section 7 |
 
-Runs are logged by hand today. The only location code in the app is the "nearby places" picker on the share screen.
+Runs can be recorded with GPS or logged by hand.
 
 ---
 
@@ -214,13 +214,13 @@ A plain build of the current app on Gibson's iPhone.
 The web parts can be built while TestFlight gets set up. Full spec in section 8.
 
 ### Phase 4: GPS run tracking, and alerts on the lock screen
-**This is the next native round.** The run screen is done and records with the screen on. Still needed: the background location plugin, and push alerts for friends' workouts (an Apple push key, the push entitlement and a sender on the server).
+**Recording is built,** including with the phone locked. It needs a real run to prove it. **Next native round:** push alerts for friends' workouts (an Apple push key, the push entitlement and a sender on the server).
 
 Follow `docs/run-tracking.md`. Key points:
 - Records with the screen off. Live map, distance, time, pace, mile splits, auto-pause.
 - Saves points as they arrive so a crash doesn't lose the run.
 - Finished runs feed the running coach automatically.
-- **Compare location plugins before choosing.** The docs name `@capacitor-community/background-geolocation`. `@capgo/background-geolocation` also supports Capacitor 8 and claims better accuracy. Test both on a known course.
+- **Location recorder: decided.** We use our own, because the plugin packages need Capacitor 9 and depend on the web page staying awake. See the top of `docs/run-tracking.md`.
 
 ### Phase 5: AI running routes
 Full spec in section 9.
