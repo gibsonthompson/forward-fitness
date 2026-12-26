@@ -18,7 +18,7 @@ import { Avatar, FriendsSheet, PostSheet, NotificationSettings, NotificationsShe
 import Onboarding from "./screens/Onboarding";
 import HomeTab from "./screens/HomeTab";
 import FoodTab, { MealCapture } from "./screens/FoodTab";
-import { loadRunDraft, runInterrupted } from "./screens/LiveRun";
+import { loadRunDraft, clearRunDraft, runInterrupted } from "./screens/LiveRun";
 import RunTab from "./screens/RunTab";
 import FriendProfile, { ReportSheet } from "./screens/FriendProfile";
 import { loadPostPlan } from "./services/friends";
@@ -46,6 +46,8 @@ import { HAS_HEALTH, healthState, checkHealth, saveLiftToHealth, removeFromHealt
 import HealthSheet from "./screens/HealthSheet";
 import { drawWidget } from "./lib/shareWidget";
 import CaptionRow from "./ui/CaptionRow";
+import DeleteAccount from "./screens/DeleteAccount";
+import { deleteAccount, wipePhone, leaveForGood, takeGoodbye } from "./services/account";
 
 installViewportVars();
 
@@ -430,6 +432,7 @@ function AuthScreen() {
   const [pw, setPw] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
+  useEffect(() => { if (takeGoodbye()) setMsg({ type: "ok", text: "Your account is deleted." }); }, []);
 
   async function submit() {
     setMsg(null);
@@ -482,6 +485,7 @@ function AuthScreen() {
         <button onClick={() => { setMode(mode === "signup" ? "signin" : "signup"); setMsg(null); }} style={{ width: "100%", background: "none", border: "none", color: "#1a73e8", fontSize: 14, fontWeight: 600, marginTop: 18, padding: 8 }}>
           {mode === "signup" ? "Already have an account? Sign in" : "Need an account? Sign up"}
         </button>
+        <a href={PRIVACY_URL} target="_blank" rel="noreferrer" style={quiet}>Privacy Policy</a>
       </div>
     </div>
   );
@@ -555,6 +559,16 @@ function Main(props) {
     forgetCopies(USER_ID);
   }
   const signedOut = useRef(false);
+  async function onDeleteAccount() {
+    await deleteAccount(USER_ID); // throws, and nothing on the phone has changed yet
+    signedOut.current = true;
+    setRestAlert(null);
+    endWorkoutCard();
+    clearRunDraft(USER_ID);
+    await Promise.race([disconnectAlerts(), new Promise((r) => setTimeout(r, 2000))]);
+    await wipePhone(USER_ID);
+    await leaveForGood();
+  }
 
   useEffect(() => { saveRest(rest, USER_ID); setRestAlert(rest, nextSetText()); setCardRest(rest); }, [rest, USER_ID]);
   // Sets ticked and rests skipped on the lock screen while the app was asleep.
@@ -976,7 +990,7 @@ function Main(props) {
         {tab === "timer" && <StopwatchTab userId={USER_ID} flash={flash} />}
         {tab === "progress" && <ProgressTab workouts={workouts} weekSchedule={profile.weekSchedule || []} />}
         {tab === "coach" && <CoachTab userId={USER_ID} workouts={workouts} profile={profile} splits={currentSplits} weekSchedule={profile.weekSchedule || []} />}
-        {tab === "profile" && <ProfileTab login={props.login} profile={profile} workouts={workouts} weekSchedule={profile.weekSchedule || []} onSave={updateProfile} onSignOut={onSignOut} social={social} onGoals={() => setSetup("edit")} onSettings={() => setShowSettings(true)} onAlerts={() => setPanel("alerts")} onHealth={HAS_HEALTH ? () => setPanel("health") : null} healthOn={HAS_HEALTH && healthState(USER_ID).on} onTimer={() => go("timer")} />}
+        {tab === "profile" && <ProfileTab userId={USER_ID} onDeleteAccount={onDeleteAccount} login={props.login} profile={profile} workouts={workouts} weekSchedule={profile.weekSchedule || []} onSave={updateProfile} onSignOut={onSignOut} social={social} onGoals={() => setSetup("edit")} onSettings={() => setShowSettings(true)} onAlerts={() => setPanel("alerts")} onHealth={HAS_HEALTH ? () => setPanel("health") : null} healthOn={HAS_HEALTH && healthState(USER_ID).on} onTimer={() => go("timer")} />}
       </div>
 
       {rest && <RestBar rest={rest} onAdjust={adjustRest} onSkip={stopRest} onOver={restOver} />}
@@ -2833,6 +2847,7 @@ function ProfileTab(props) {
   const [username, setUsername] = useState(handle);
   const [busy, setBusy] = useState(false);
   const [manage, setManage] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const fileRef = useRef(null);
   const stats = computeGameStats(workouts, weekSchedule);
   const prs = personalRecords(workouts);
@@ -2942,11 +2957,19 @@ function ProfileTab(props) {
       </div>
 
       {onSignOut && <button onClick={onSignOut} style={{ width: "100%", background: "#fff", color: "#dc2626", border: "1px solid " + BORDER, borderRadius: 16, padding: "15px", fontSize: 15, fontWeight: 700, minHeight: 52, boxShadow: shadowSm }}>Sign Out</button>}
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 8 }}>
+        <a href={PRIVACY_URL} target="_blank" rel="noreferrer" style={quiet}>Privacy Policy</a>
+        <button onClick={() => setLeaving(true)} style={quiet}>Delete Account</button>
+      </div>
+      {leaving && <DeleteAccount handle={handle} waiting={waitingWorkouts(props.userId).length > 0} hasHealth={HAS_HEALTH} onDelete={props.onDeleteAccount} onClose={() => setLeaving(false)} />}
       {manage && <FriendsSheet social={social} onClose={() => setManage(false)} />}
     </div>
   );
 }
 
+
+const PRIVACY_URL = "https://forwardfitness.app/privacy";
+const quiet = { display: "flex", alignItems: "center", justifyContent: "center", background: "none", border: "none", color: "#6b7280", fontSize: 14, fontWeight: 600, minHeight: 46, textDecoration: "none", whiteSpace: "nowrap" };
 
 // ─── WORKOUT SHARE STUDIO (post-workout, configurable) ───
 function prettyDate(dateStr) {
