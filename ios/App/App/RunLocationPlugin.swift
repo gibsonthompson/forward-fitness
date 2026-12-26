@@ -154,5 +154,7 @@ class RunLocationPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate 
 class AppViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(RunLocationPlugin())
+        webView?.scrollView.showsVerticalScrollIndicator = false
+        webView?.scrollView.showsHorizontalScrollIndicator = false
     }
 }

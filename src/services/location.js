@@ -8,9 +8,9 @@ export const RECORDS_WHEN_LOCKED = Capacitor.isNativePlatform() && Capacitor.isP
 
 const MESSAGES = {
   denied: Capacitor.isNativePlatform()
-    ? 'Location is off for Forward Fitness. Open Settings, then Apps, Forward Fitness, Location, and choose While Using the App.'
+    ? 'Location is off for ForwardFit. Open Settings, then Apps, ForwardFit, Location, and choose While Using the App.'
     : 'Location is blocked for this site. Allow it in your browser settings, then try again.',
-  imprecise: 'Forward Fitness only has your rough location. Open Settings, then Apps, Forward Fitness, Location, and turn on Precise Location.',
+  imprecise: 'ForwardFit only has your rough location. Open Settings, then Apps, ForwardFit, Location, and turn on Precise Location.',
   unavailable: "Your phone can't find a GPS signal here. Move somewhere with open sky.",
 }
 const problem = (kind) => ({ kind, message: MESSAGES[kind] })

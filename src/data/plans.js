@@ -9,7 +9,7 @@ export const MY_SPLIT = [
 export const PLANS = [
   {
     id: "plan-classic", name: "3-Day Classic", days_per_week: "3 days",
-    desc: "The original Forward Fitness split. Balanced, simple, beginner-friendly.",
+    desc: "The original ForwardFit split. Balanced, simple, beginner-friendly.",
     days: [
       { name: "Chest / Back", exercises: ["incline-bench", "db-bench", "cable-fly"] },
       { name: "Arms", exercises: ["tricep-bar-pushdown", "barbell-curl", "rope-pushdown", "rope-curl"] },

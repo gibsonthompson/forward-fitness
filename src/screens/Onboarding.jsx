@@ -168,7 +168,7 @@ export default function Onboarding(props) {
                 <NumField label="And Inches" value={inch} onChange={setInch} placeholder="10" suffix="in" />
               </Grid>
               <div style={Object.assign({}, labelStyle, { margin: "22px 0 4px" })}>Sex</div>
-              <p style={Object.assign({}, body, { fontSize: 13, marginBottom: 10 })}>The calorie formula uses this. If you'd rather not say, we use the middle.</p>
+              <p style={Object.assign({}, body, { fontSize: 13, marginBottom: 10 })}>The calorie formula uses this.</p>
               <Grid cols={3} gap={8}>{[["male", "Male"], ["female", "Female"], ["unsaid", "Prefer Not to Say"]].map(([id, l]) => <Choice key={id} compact center label={l} selected={sex === id} onClick={() => setSex(id)} />)}</Grid>
               {targets && (
                 <div style={{ marginTop: 22, background: "#f0fdf4", border: "1px solid #bbf7d0", borderRadius: 18, padding: 18 }}>

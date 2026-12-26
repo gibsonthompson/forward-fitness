@@ -29,7 +29,7 @@ export async function shareImage(blob, name, text) {
   if (Capacitor.isNativePlatform()) { await nativeSheet(blob, name, text); return "shared"; }
   const file = new File([blob], name, { type: "image/png" });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
-    try { await navigator.share({ files: [file], title: "Forward Fitness", text }); } catch (e) { /* closed */ }
+    try { await navigator.share({ files: [file], title: "ForwardFit", text }); } catch (e) { /* closed */ }
     return "shared";
   }
   download(blob, name);

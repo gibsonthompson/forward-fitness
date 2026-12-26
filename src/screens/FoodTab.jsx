@@ -283,7 +283,7 @@ export const MealCapture = forwardRef(function MealCapture(props, ref) {
         <Sheet title="Before Your First Estimate" onClose={close} footer={<Grid><button onClick={() => { close(); }} style={ghostBtn}>Not Now</button><button onClick={() => { const k = wants.current; setView(null); open(k); props.onSaveProfile({ aiFoodOk: true }); }} style={Object.assign({}, primaryBtn, { minHeight: 50, padding: 14 })}>Allow and Continue</button></Grid>}>
           <p style={Object.assign({}, body, { fontSize: 15, color: INK })}>Meal estimates use AI. Your photo or description is sent to Anthropic, the company that makes the AI, to work out what's in it.</p>
           <ul style={Object.assign({}, body, { fontSize: 14.5, paddingLeft: 20, margin: "14px 0 6px", display: "grid", gap: 8 })}>
-            <li>Forward Fitness never saves your photo. Only the food and numbers are kept.</li>
+            <li>ForwardFit never saves your photo. Only the food and numbers are kept.</li>
             <li>The location inside the photo is removed before it's sent.</li>
             <li>Your name and username aren't sent.</li>
             <li>You can always type meals in by hand instead.</li>

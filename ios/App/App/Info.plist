@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-	<string>Forward Fitness</string>
+	<string>ForwardFit</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -71,10 +71,10 @@
 		<string>Your exact location is needed to measure the distance and pace of your run.</string>
 	</dict>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Forward Fitness uses your location to record the distance, pace and route of your runs, even with your phone locked, and to suggest nearby places, like your gym, when you add one to a workout you share.</string>
+	<string>ForwardFit uses your location to record the distance, pace and route of your runs, even with your phone locked, and to suggest nearby places, like your gym, when you add one to a workout you share.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Forward Fitness uses the camera when you take a photo of a meal to estimate its calories, or a profile photo.</string>
+	<string>ForwardFit uses the camera when you take a photo of a meal to estimate its calories, or a profile photo.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>Forward Fitness saves your workout image to your photos when you choose Save Image.</string>
+	<string>ForwardFit saves your workout image to your photos when you choose Save Image.</string>
 </dict>
 </plist>
