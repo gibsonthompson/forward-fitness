@@ -94,6 +94,14 @@ Read this after `CLAUDE.md`, `docs/MASTER-CONTEXT.md` and `docs/AUDIT.md`. The m
 - Not queued offline: editing or deleting a workout that already synced, settings, meals, and runs typed in by hand. They say so and can be tried again. GPS runs stay on the phone until saved.
 - Checked in a browser with the connection cut. **Not yet tried on a phone in airplane mode.**
 
+**December 26 (build 18): sharing redesigned.** From Gibson's test on his iPhone.
+- **Widgets** (`src/lib/shareWidget.js`): eight looks, orange for runs and blue for lifting, with Apple's rounded numbers. Dark Card, Light Card, Every Lift, Route, New Record, Big Number, Stacked, Small Strip. The last pick is kept separately for runs and lifting.
+- **Editor** (`ShareStudio.jsx`): styles are picked from small pictures of themselves. One main button, then a row of round ones. `SocialRow.jsx` is gone, and the Workout Complete screen uses the same widget and editor.
+- **Instagram Story without a photo:** Instagram's official link can't leave the photo for later, it fills the space with a flat color. So the stats are saved to Photos as a see-through PNG (and copied), then Instagram's camera opens. The person adds them with the sticker button, then Photo, which is what Strava documents. Steps are shown the first two times (`ff-story-how`). **With a photo picked in our app,** the official link still sends the photo and a movable sticker.
+- `instagram://story-camera` is undocumented. If Instagram ignores it, it only opens the app.
+- **Never change the viewport tag in JavaScript.** `useNoZoom` did, which dropped `viewport-fit=cover` and put this screen and Edit Workout under the iPhone's clock.
+- **Never tried on a phone.**
+
 **December 26: the route maker is on.** `GEOAPIFY_API_KEY` works. Six live requests in five cities and mid-ocean took 2 to 8 seconds, came within 12% of the distance asked, and loops ended where they began. Never run by a person.
 
 **December 26, keys:**
