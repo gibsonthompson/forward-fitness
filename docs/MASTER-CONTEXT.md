@@ -193,8 +193,8 @@ All ten numbered items and all the smaller gaps were confirmed on December 24. `
 TestFlight builds expire after 90 days. The first build for outside testers may need Apple's review.
 
 ### Before the public App Store release
-- **Delete Account** inside the app. It must remove all `iron_` data, photos and the login. **Careful:** the login system is shared with other apps, so confirm the account belongs only to Forward Fitness before deleting the auth user.
-- **Privacy policy** at https://forwardfitness.app/privacy, linked in the app.
+- **Done December 26 (build 19): Delete Account** inside the app. It must remove all `iron_` data, photos and the login. **Careful:** the login system is shared with other apps, so confirm the account belongs only to Forward Fitness before deleting the auth user.
+- **Done December 26: privacy policy** at https://forwardfitness.app/privacy, linked in the app.
 - **AI permission screen:** say what data goes to the coach, name Anthropic as the provider, and ask before the first use.
 - **Safety for the friends feed:** report, block, content filtering, and contact information.
 - **Privacy answers, screenshots, description, support URL,** and a demo account for the reviewer.

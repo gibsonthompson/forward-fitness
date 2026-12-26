@@ -102,15 +102,25 @@ Read this after `CLAUDE.md`, `docs/MASTER-CONTEXT.md` and `docs/AUDIT.md`. The m
 - **Never change the viewport tag in JavaScript.** `useNoZoom` did, which dropped `viewport-fit=cover` and put this screen and Edit Workout under the iPhone's clock.
 - **Never tried on a phone.**
 
+**December 26 (build 19): Delete Account and the privacy policy.**
+- Profile, Delete Account (`src/screens/DeleteAccount.jsx`, `src/services/account.js`). The edge function `ff-delete-account` removes photos, then every row (`iron_delete_account`), then the login. The login goes last, so a failure can always be tried again.
+- **The login is only removed when no other app uses it** (`iron_login_is_ours` looks through every other app's tables). Otherwise it's kept and only our data goes.
+- Any new `iron_` table with a `user_id` column is covered by itself. **A table that points at people with another column name must be added to `iron_wipe`.** A new photo bucket must be added to the edge function.
+- `iron-nightly` (pg_cron, 08:17 UTC) clears anything another phone sent after the deletion, and signup attempts older than a day.
+- AI cost rows are kept with the user set to `deleted`.
+- Rules check passed 9 of 9 (`supabase/tests/delete-account-rules.sql`). **Run for real on the live server** with `fftest-aicheck`, which is now gone. Not yet tapped through on a phone.
+- Policy: `site/privacy.html`, at https://forwardfitness.app/privacy, linked from Profile, sign-in, signup and the website. **Update it in the same commit as anything that collects or sends something new.**
+- **support@forwardfitness.app is in the policy, and may not exist yet.** The domain uses Namecheap email forwarding. Gibson has to add it.
+- Still needed for App Review: the Coach AI permission screen, report alerts and content filtering.
+
 **December 26: the route maker is on.** `GEOAPIFY_API_KEY` works. Six live requests in five cities and mid-ocean took 2 to 8 seconds, came within 12% of the distance asked, and loops ended where they began. Never run by a person.
 
 **December 26, keys:**
 - `APNS_KEY` and `APNS_KEY_ID` are Vercel secrets (Production). Apple accepts the key. No iPhone has registered yet (`iron_push_devices` is empty), so no alert has ever been delivered.
 - **AI works in production (confirmed December 26).** Tested live: Coach answers, web search with sources, meals from text and photo, running plan personalization (two plans, both passed the guardrails, about 18 s) and the Coach's move-a-run proposal. The key must be created inside an Anthropic workspace. **Vercel only picks up a changed key after a redeploy.**
 - The Coach's reply cap was 1,500 tokens including the model's thinking, which could cut answers off. Now 6,000 at low effort. A full 4 day plan came back complete.
-- Live check: account `fftest-aicheck`, made December 26 by Claude for testing the real endpoints. Use it to test Delete Account, which removes it.
 
-**Next:** Delete Account and the privacy policy, Apple Watch (on hold, no watch), plus the launch list in `docs/MASTER-CONTEXT.md` section 6.
+**Next:** the Coach AI permission screen, report alerts and content filtering, Apple Watch (on hold, no watch), plus the launch list in `docs/MASTER-CONTEXT.md` section 6.
 
 **Last session (December 24):** full audit, the Pro plan added (`docs/PRO-PLAN.md`), and AI usage limits built. The `iron_ai_usage` migration is live in Supabase. The code was pushed the same day.
 

@@ -41,6 +41,7 @@ Current status, open decisions and next steps: @docs/HANDOFF.md (update it at th
 - **Build 16 (December 26)** steadies the GPS and lines runs up with the exact street, with the street's name on the live map. Never tried on a real run.
 - **Build 17 (December 26)** keeps workouts safe with no signal, opens offline with the full history, and saves settings and running changes safely. The route maker is on. Never tried on a phone.
 - **Build 18 (December 26)** redesigns sharing: new stats widgets, a cleaner editor, and stats you add to a photo taken in Instagram. Never tried on a phone.
+- **Build 19 (December 26)** adds Delete Account and the privacy policy (https://forwardfitness.app/privacy). Deletion was run for real on the live server.
 - **Next native round:** Apple Watch. On hold, Gibson has no watch to test with.
 - **The `ios/` folder exists** (Swift packages, iPhone only, portrait, 1.0.0 build 1). Run `npm run cap:sync` after every change to the app, before building in Xcode.
 - **The Mac is on macOS 27.3.1 with Xcode 27.3** in Applications. Don't run the iPhone simulator, it overloads this Mac.
@@ -216,6 +217,7 @@ All Forward Fitness tables live in a Supabase project shared with other apps and
 | `iron_stopwatch_sessions` | Timer history |
 | `iron_signup_attempts` | Signup rate limiting. Server only |
 | `iron_ai_usage` | AI requests with tokens and cost. Server only |
+| `iron_deleted_accounts` | IDs of accounts deleted in the last two days, for the nightly sweep. Server only |
 | `iron_measurements`, `iron_meals` | Unused leftovers |
 
 Row level security is on for every `iron_` table. On `iron_friendships`, only `status` and `accepted_at` can be updated, and only by the person the request was sent to.
