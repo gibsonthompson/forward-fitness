@@ -57,7 +57,7 @@ Sharing and friends support those two. The destination is a premium iPhone app w
 | Running coach engine and plans | Live, tested |
 | AI personalization of running plans | Built, **unproven in production** |
 | AI coach chat | Live on the web. The API now allows the native app, untested on a device |
-| Friends, feed, Props, comments, notifications | Built. Notifications are **inside the app only**. Report and block are **not built** and are needed before public launch |
+| Friends, feed, Props, comments, notifications | Built. Friend profiles, weekly leaderboards, report and block **built December 26** (build 9), never used by two real people. Nobody is alerted about a report yet |
 | Share card, photo editor, photos on posts | Built December 25. Instagram Story button not built, needs a Meta app ID |
 | Lock-screen alerts | Built. Friends' alerts need the Apple push key in Vercel |
 | iOS project (`ios/` folder) | **Build 1 uploaded to TestFlight** December 25. Not yet tried on a device |
@@ -114,6 +114,7 @@ The Supabase project is **shared with other apps**. Only touch tables that start
 | `iron_stopwatch_sessions` | Timer history. `laps` jsonb is `{type:"laps", laps:[ms]}` |
 | `iron_food_entries` | Food log. Photos are never stored |
 | `iron_post_comments`, `iron_notifications`, `iron_notification_prefs` | Comments and in-app notifications |
+| `iron_blocks`, `iron_reports` | Blocking and reports, through functions only |
 | `iron_measurements`, `iron_meals` | Not used anywhere in the app code. Left over from removed features |
 | `iron_signup_attempts` | Signup rate limiting. Server only |
 | `iron_ai_usage` | One row per AI request: tokens and cost. Server only, through `iron_ai_begin` and `iron_ai_finish` |

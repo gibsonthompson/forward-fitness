@@ -41,7 +41,17 @@ Read this after `CLAUDE.md`, `docs/MASTER-CONTEXT.md` and `docs/AUDIT.md`. The m
 - **Checked only with a fake phone. Never run against real Apple Health.** Before launch, the AI permission screen must cover Health runs, because the Coach sees recent runs (not heart rate). The privacy policy must name Health data.
 - Not built: heart rate during runs recorded by the phone, importing lifting workouts from Health.
 
-**Next:** Apple Watch, AI routes (needs an OpenRouteService key), friend profiles and leaderboard, plus the launch list in `docs/MASTER-CONTEXT.md` section 6.
+**December 26 (build 9): friend profiles and leaderboards.**
+- `src/screens/FriendProfile.jsx`, `src/screens/Leaderboard.jsx`, `src/lib/leaderboard.js` (rules, tested), `src/services/friends.js` (calls).
+- Migration `20261229_iron_friend_profiles` is live. Friends' numbers come only from functions (`iron_leaderboard`, `iron_friend_stats`, `iron_post_plan`), which check friendship, blocks and the person's own switches. Nobody can read a friend's workout rows. Rules check passed 31 of 31 (`supabase/tests/friend-profiles-rules.sql`, rolls itself back).
+- Boards: Workouts, Distance and Weeks, from Monday. One lift and one run count per day. Ties share a place. Never ranked by weight lifted.
+- Stats and leaderboards are shared with friends by default. The switches are in Notifications and Sharing.
+- Save This Workout copies exercises, sets and reps, never weights, and adds any custom exercise that's missing.
+- Blocking is enforced by the database. **Reports are only stored in `iron_reports`. Nothing alerts anyone.** Fix before launch, along with content filtering.
+- Sheets opened from a profile rely on the order in `Main`: FriendProfile, then ReportSheet, last.
+- **Checked only with a fake database in a browser. Never used by two real people.**
+
+**Next:** AI routes (needs an OpenRouteService key), Apple Watch (on hold, no watch), plus the launch list in `docs/MASTER-CONTEXT.md` section 6.
 
 **Last session (December 24):** full audit, the Pro plan added (`docs/PRO-PLAN.md`), and AI usage limits built. The `iron_ai_usage` migration is live in Supabase. The code was pushed the same day.
 
@@ -62,7 +72,7 @@ Read this after `CLAUDE.md`, `docs/MASTER-CONTEXT.md` and `docs/AUDIT.md`. The m
 | Website redesign | **Paused.** Waiting on photo picks and copy direction |
 | Split the rest of `App.jsx` | Partly done. Still 3,429 lines |
 
-Tests: `npm test` runs Vitest, 223 tests, all passing. Streaks, records and the share summary are still untested because they live in `App.jsx`.
+Tests: `npm test` runs Vitest, 306 tests, all passing. Streaks, records and the share summary are still untested because they live in `App.jsx`.
 
 ---
 

@@ -32,7 +32,8 @@ Current status, open decisions and next steps: @docs/HANDOFF.md (update it at th
 - **Build 6 (December 25)** adds a street map, spoken mile updates, elevation, splits and charts to runs.
 - **Build 7 (December 25)** adds lock screen cards (Live Activity) for workouts and runs, with Set Done and Skip Rest buttons.
 - **Build 8 (December 26)** adds Apple Health: saves workouts and runs, brings in watch runs. Never tried on a phone.
-- **Next native round:** Apple Watch.
+- **Build 9 (December 26)** adds friend profiles, weekly leaderboards, saving a friend's workout, report and block. Never tried with two real people.
+- **Next native round:** Apple Watch. On hold, Gibson has no watch to test with.
 - **The `ios/` folder exists** (Swift packages, iPhone only, portrait, 1.0.0 build 1). Run `npm run cap:sync` after every change to the app, before building in Xcode.
 - **The Mac is on macOS 27.3.1 with Xcode 27.3** in Applications. Don't run the iPhone simulator, it overloads this Mac.
 
@@ -112,7 +113,7 @@ The full build order is in `docs/MASTER-CONTEXT.md` section 7. In short: fix the
 | Path | What it is |
 |---|---|
 | `src/App.jsx` | Most screens, data and logic |
-| `src/screens/` | RunDetail, Home, Food, Onboarding, LiveRun, Social, Run, Timer, ProposalCard |
+| `src/screens/` | FriendProfile, Leaderboard, RunDetail, Home, Food, Onboarding, LiveRun, Social, Run, Timer, ProposalCard |
 | `src/data/` | Exercise library and preset plans |
 | `src/lib/onboarding.js`, `nutrition.js`, `runTracker.js` | Setup rules, food targets and totals, GPS maths. Pure functions with tests |
 | `src/lib/progression.js`, `src/lib/lifting.js` | Lifting goals, targets and starting estimates |
@@ -199,6 +200,7 @@ All Forward Fitness tables live in a Supabase project shared with other apps and
 | `iron_posts` | Post-workout posts: `summary` jsonb, `caption`, `workout_id`. Visible to the owner and accepted friends (via the `iron_is_friend()` security-definer function) |
 | `iron_post_likes`, `iron_post_comments` | Props and comments on posts |
 | `iron_notifications`, `iron_notification_prefs` | In-app notifications, written only by database triggers, and what each person wants |
+| `iron_blocks`, `iron_reports` | Who blocked whom, and reports of posts, comments and people. Reached only through functions |
 | `iron_food_entries` | Food log. Numbers only, no photos |
 | `iron_run_goals`, `iron_run_plans`, `iron_run_plan_sessions`, `iron_runs`, `iron_fitness_estimates`, `iron_plan_changes` | Running |
 | `iron_stopwatch_sessions` | Timer history |
