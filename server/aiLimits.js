@@ -6,14 +6,14 @@
 
 export const PLANS = {
   // In use now. Everyone gets everything while the app is being tested.
-  early: { monthlyUsd: 2, coach: { day: 25 }, run_plan: { day: 5 }, food: { day: 20 } },
+  early: { monthlyUsd: 2, coach: { day: 25 }, run_plan: { day: 5 }, food: { day: 20 }, route: { day: 10 } },
   // Not in use until Pro launches.
-  free: { monthlyUsd: 0.5, coach: { month: 5 }, run_plan: { month: 1 }, food: { month: 10 } },
-  pro: { monthlyUsd: 2, coach: { day: 40 }, run_plan: { day: 5 }, food: { day: 20 } },
+  free: { monthlyUsd: 0.5, coach: { month: 5 }, run_plan: { month: 1 }, food: { month: 10 }, route: { month: 1 } },
+  pro: { monthlyUsd: 2, coach: { day: 40 }, run_plan: { day: 5 }, food: { day: 20 }, route: { day: 10 } },
 }
 
 // Held against the budget while a request is running, then replaced by the real cost.
-export const RESERVE_USD = { coach: 0.05, run_plan: 0.25, food: 0.03 }
+export const RESERVE_USD = { coach: 0.05, run_plan: 0.25, food: 0.03, route: 0.005 }
 
 // When Pro launches, look the person up in iron_entitlements here and return 'pro' or 'free'.
 // Never read this from the app or from iron_profiles.settings: people can edit both.

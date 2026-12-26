@@ -1,7 +1,11 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { cardStyle, fieldStyle, labelStyle, overlay, sheet, sheetHead, xBtn, primaryBtn, shadowSm, shadowPrimary, BORDER } from "../ui/theme";
 import { appConfirm, useScrollLock } from "../ui/confirm";
-import { LineChart, BarChart } from "../ui/components";
+import { LineChart, BarChart, Segmented } from "../ui/components";
+import RouteThumb from "../ui/RouteThumb";
+import { RunHero, WeekStrip, GoalStrip } from "./RunHome";
+import RouteMaker from "./RouteMaker";
+import { routesReady } from "../services/routes";
 import { ACCENT, INK, MUTED, FAINT, h2, body, ghostBtn, Spinner, Choice, Grid, NumField, TimeFields, Sheet } from "../ui/form";
 import {
   assessGoal, predictRace, trainingPaces, formatClock, formatPace, KM_PER_MI, weeklyLoads, QUALITY_TYPES,
@@ -73,6 +77,11 @@ export default function RunTab(props) {
   const [personalizing, setPersonalizing] = useState(false);
   const [live, setLive] = useState(false);
   const [recorded, setRecorded] = useState(null); // a GPS run waiting to be saved
+  const [view, setView] = useState("today");
+  const [canRoute, setCanRoute] = useState(false);
+  const [routing, setRouting] = useState(false);
+  const [guide, setGuide] = useState(null); // the route they picked to follow
+  useEffect(() => { let on = true; routesReady().then((r) => { if (on) setCanRoute(r); }); return () => { on = false; }; }, []);
   const [limitNote, setLimitNote] = useState(""); // why the AI didn't adjust this plan
 
   // After setup, the AI coach personalizes the code-built plan in the background.
@@ -108,7 +117,7 @@ export default function RunTab(props) {
     // No connection is no reason not to run. The recording waits on the phone until it can be saved.
     return (
       <div>
-      <StartRunCard draft={loadRunDraft(props.userId)} units={defaultUnits()} onStart={() => setLive(true)} />
+      <RunHero eyebrow={loadRunDraft(props.userId) ? "In Progress" : "Offline"} title={loadRunDraft(props.userId) ? "Finish Your Run" : "Ready to Run?"} sub="GPS works without a connection. Your run is kept on this phone." action={loadRunDraft(props.userId) ? "Resume Run" : "Start Run"} onAction={() => setLive(true)} second={[]} />
       {live && <LiveRun userId={props.userId} units={defaultUnits()} onClose={() => setLive(false)} onFinish={() => { setLive(false); props.flash("Your run is kept on this phone. Finish saving it when you're back online."); }} />}
       <div style={Object.assign({}, cardStyle, { padding: 28, textAlign: "center" })}>
         <div style={h2}>Your Running Plan Didn't Load</div>
@@ -152,16 +161,20 @@ export default function RunTab(props) {
     skipHealthRun(props.userId, r.healthId);
     props.onHealthRun(r.healthId);
   }
-  const startCard = (
+  const today = todayStr();
+  const closeLive = () => { setLive(false); setGuide(null); };
+  const extras = (
     <>
-      <StartRunCard draft={draft} units={units} onStart={() => setLive(true)} onLog={() => setLogFor(null)} />
       {props.healthRuns.length > 0 && <HealthRuns runs={props.healthRuns} units={units} onAdd={(r) => { setRecorded(r); setLogFor(null); }} onSkip={skipRun} />}
       {HAS_HEALTH && <HealthOffer userId={props.userId} onOpen={props.onHealth} />}
     </>
   );
+  const hero = <TodayHero draft={draft} sessions={state.plan ? state.sessions : []} hasPlan={!!(state.goal && state.plan)} over={!!state.goal && state.goal.goal_date < today} today={today} units={units} canRoute={canRoute} onStart={() => setLive(true)} onRoute={() => setRouting(true)} onOpen={setOpenSession} onLog={setLogFor} />;
+  const week = <ThisWeek state={state} today={today} units={units} onOpen={setOpenSession} />;
   const sheets = (
     <>
-      {live && <LiveRun userId={props.userId} units={units} session={liveSession} sessionText={liveSession ? TYPE_LABEL[liveSession.type] + (liveSession.distance_m ? ", " + dist(Number(liveSession.distance_m), units) : "") + ". " + sessionSummary(liveSession, units) : ""} onClose={() => setLive(false)} onFinish={(rec, s) => { setRecorded(rec); setLive(false); setLogFor(s); }} />}
+      {live && <LiveRun userId={props.userId} units={units} guide={guide} session={liveSession} sessionText={liveSession ? TYPE_LABEL[liveSession.type] + (liveSession.distance_m ? ", " + dist(Number(liveSession.distance_m), units) : "") + ". " + sessionSummary(liveSession, units) : ""} onClose={closeLive} onFinish={(rec, s) => { setRecorded(rec); closeLive(); setLogFor(s); }} />}
+      {routing && <RouteMaker userId={props.userId} units={units} planned={liveSession ? Number(liveSession.distance_m) || null : null} onClose={() => setRouting(false)} onRun={(r) => { setRouting(false); setGuide(decodePolyline(r.route)); setLive(true); }} />}
       {logFor !== undefined && <LogRunSheet session={logFor} recorded={recorded} sessions={state.sessions} units={units} today={todayStr()} onClose={() => { setLogFor(undefined); setRecorded(null); }} onSave={saveRun} />}
       {result && <ResultSheet result={result} onPost={props.onPost} flash={props.flash} handle={props.handle} onClose={() => setResult(null)} />}
       {setupView}
@@ -171,8 +184,10 @@ export default function RunTab(props) {
   if (!state.goal || !state.plan) {
     return (
       <div>
-        {startCard}
-        <RunEmpty onStart={() => setSetup(true)} runs={state.runs} />
+        {hero}
+        {extras}
+        {state.runs.length > 0 && week}
+        <RunEmpty onStart={() => setSetup(true)} />
         {state.runs.length > 0 && <RecentRuns runs={state.runs} units={units} onDelete={removeRun} flash={props.flash} handle={props.handle} />}
         {sheets}
       </div>
@@ -182,13 +197,14 @@ export default function RunTab(props) {
   const { goal, plan, sessions, runs, estimates, changes } = state;
   const vdot = Number(plan.current_vdot);
   const paces = plan.paces && plan.paces.easy ? plan.paces : trainingPaces(vdot);
-  const today = todayStr();
   const goalM = Number(goal.distance_m);
   const raceDone = goal.goal_date < today;
 
   const gap = daysSinceLastRun(runs, today);
   const planStart = (goal.setup && goal.setup.planStart) || (plan.phases && plan.phases.start) || today;
   const showGap = !props.healthRuns.length && gap != null && gap >= 7 && daysBetween(planStart, today) >= 7 && !raceDone;
+
+  const measured = estimates.some((e) => e.source !== "setup" && e.created_at >= goal.created_at) || !(goal.setup && goal.setup.assessment && goal.setup.assessment.kind === "new");
 
   async function onAdjustGap() {
     setBusy(true);
@@ -219,8 +235,10 @@ export default function RunTab(props) {
           <button onClick={() => setLimitNote("")} style={ghostBtn}>Got It</button>
         </div>
       )}
-      {startCard}
-      <GoalHero goal={goal} vdot={vdot} today={today} planStart={planStart} measured={estimates.some((e) => e.source !== "setup" && e.created_at >= goal.created_at) || !(goal.setup && goal.setup.assessment && goal.setup.assessment.kind === "new")} />
+      <Segmented value={view} onChange={(v) => { setView(v); window.scrollTo({ top: 0 }); }} options={[{ id: "today", label: "Today" }, { id: "plan", label: "Plan" }, { id: "progress", label: "Progress" }]} />
+      {view === "today" && <>
+      {hero}
+      {extras}
       {showGap && (
         <div style={Object.assign({}, cardStyle, { borderColor: "#fde68a", background: "#fffbeb" })}>
           <div style={h2}>Welcome Back</div>
@@ -228,25 +246,34 @@ export default function RunTab(props) {
           <button disabled={busy} onClick={onAdjustGap} style={Object.assign({}, primaryBtn, { minHeight: 50, padding: 14, opacity: busy ? 0.6 : 1 })}>{busy ? "Adjusting..." : "Adjust My Plan"}</button>
         </div>
       )}
-      {raceDone ? (
+      {raceDone && (
         <div style={cardStyle}>
           <div style={h2}>Race Day Has Passed</div>
           <p style={Object.assign({}, body, { margin: "6px 0 14px" })}>Log your race if you haven't, then set your next goal. Take a few easy days first.</p>
           <Grid><button onClick={() => setLogFor(null)} style={ghostBtn}>Log Race</button><button onClick={() => setSetup(true)} style={Object.assign({}, primaryBtn, { minHeight: 50, padding: 14 })}>Set Next Goal</button></Grid>
         </div>
-      ) : (
-        <TodayCard sessions={sessions} today={today} units={units} onOpen={setOpenSession} onLog={(s) => setLogFor(s)} onLogOther={() => setLogFor(null)} />
       )}
+      {week}
+      <GoalStrip label={raceLabel(goalM) + " Goal"} value={formatClock(Number(goal.target_time_s))} {...goalSide(goal, vdot, today, planStart, measured)} onOpen={() => { setView("plan"); window.scrollTo({ top: 0 }); }} />
+      <RecentRuns runs={runs} units={units} onDelete={removeRun} flash={props.flash} handle={props.handle} few={3} />
+      </>}
+
+      {view === "plan" && <>
+      <GoalHero goal={goal} vdot={vdot} today={today} planStart={planStart} measured={measured} />
       <WeekCard sessions={sessions} runs={runs} today={today} units={units} planStart={planStart} goalDate={goal.goal_date} onOpen={setOpenSession} onShowPlan={() => setShowPlan(true)} />
       <PacesCard paces={paces} units={units} vdot={vdot} goalM={goalM} />
-      <TrendsCard estimates={estimates} runs={runs} units={units} />
-      <RecentRuns runs={runs} units={units} onDelete={removeRun} flash={props.flash} handle={props.handle} />
       <ChangesCard changes={changes} />
       <Grid>
         <button onClick={() => setSetup(true)} style={ghostBtn}>Change Goal</button>
         <button onClick={onEndGoal} style={Object.assign({}, ghostBtn, { color: "#dc2626", borderColor: "#fecaca" })}>End Goal</button>
       </Grid>
       <p style={Object.assign({}, body, { fontSize: 12, color: FAINT, textAlign: "center", margin: "16px 8px 4px" })}>Your coach isn't a doctor. Chest pain, fainting, unusual breathlessness or pain that changes how you run means stop and get checked.</p>
+      </>}
+
+      {view === "progress" && <>
+      <TrendsCard estimates={estimates} runs={runs} units={units} />
+      <RecentRuns runs={runs} units={units} onDelete={removeRun} flash={props.flash} handle={props.handle} />
+      </>}
 
       {openSession && <SessionSheet session={openSession} units={units} paces={paces} vdot={vdot} goal={goal} today={today} onClose={() => setOpenSession(null)} onLog={() => { const s = openSession; setOpenSession(null); setLogFor(s); }} />}
       {showPlan && <PlanSheet sessions={sessions} units={units} today={today} planStart={planStart} goalDate={goal.goal_date} onClose={() => setShowPlan(false)} onOpen={(s) => { setShowPlan(false); setOpenSession(s); }} />}
@@ -255,15 +282,46 @@ export default function RunTab(props) {
   );
 }
 
-// ─── Start a run ───
-function StartRunCard(props) {
-  const d = props.draft;
-  return (
-    <div style={Object.assign({}, cardStyle, { padding: 12, display: "flex", gap: 8 })}>
-      <button onClick={props.onStart} style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", justifyContent: "center", gap: 9, background: "linear-gradient(180deg,#fb8b3c,#ea580c)", color: "#fff", border: "none", borderRadius: 14, minHeight: 56, fontSize: 16.5, fontWeight: 800, boxShadow: "0 2px 6px rgba(234,88,12,.25), 0 8px 20px rgba(234,88,12,.18)" }}><RunIcon size={21} color="#fff" />{d ? "Resume Run, " + dist(d.track.distanceM, props.units) : "Start Run"}</button>
-      {!d && props.onLog && <button onClick={props.onLog} style={Object.assign({}, ghostBtn, { width: "auto", flex: "0 0 38%", minHeight: 56 })}>Log a Run</button>}
-    </div>
-  );
+// ─── Today, at the top ───
+function TodayHero(props) {
+  const { draft, sessions, today, units } = props;
+  const log = ["Log a Run", () => props.onLog(null)];
+  const route = props.canRoute ? [["Make a Route", props.onRoute]] : [];
+  if (draft) return <RunHero eyebrow="In Progress" title="Finish Your Run" sub="It's kept on this phone until you save it." action="Resume Run" onAction={props.onStart} second={[]} />;
+  if (!props.hasPlan || props.over) return <RunHero eyebrow="Run" title="Ready to Run?" sub="Your route, pace and splits, even with your phone locked." action="Start Run" onAction={props.onStart} second={route.concat([log])} />;
+  const todays = sessions.filter((s) => s.type !== "strength" && s.type !== "rest" && s.date === today && s.status !== "skipped");
+  const s = todays.find((x) => x.status === "planned");
+  if (s) return <RunHero eyebrow="Today" title={TYPE_LABEL[s.type]} big={s.distance_m ? dist(Number(s.distance_m), units) : null} sub={sessionSummary(s, units)} action="Start Run" onAction={props.onStart} onOpen={() => props.onOpen(s)} second={[route[0] || ["Details", () => props.onOpen(s)], ["Log a Run", () => props.onLog(s)]]} />;
+  const next = sessions.find((x) => x.date > today && x.type !== "strength" && x.type !== "rest" && x.status === "planned");
+  const lift = sessions.some((x) => x.date === today && x.type === "strength");
+  const then = next ? "Next: " + TYPE_LABEL[next.type] + " on " + DAY_FULL[weekdayIndex(next.date)] + "." : "";
+  return <RunHero eyebrow="Today" title={todays.length ? "Run Done" : lift ? "Strength Day" : "Rest Day"} sub={((todays.length ? "Nice work. " : lift ? "No run today. " : "Recovery builds fitness. ") + then).trim()} action="Start a Run Anyway" onAction={props.onStart} second={route.concat([log])} />;
+}
+
+function ThisWeek(props) {
+  const { state, today, units } = props;
+  const from = addDays(today, -weekdayIndex(today));
+  const per = units === "mi" ? KM_PER_MI * 1000 : 1000;
+  const sessions = state.goal && state.plan ? state.sessions.filter((s) => s.type !== "strength" && s.type !== "rest" && s.status !== "skipped") : [];
+  let total = 0, planned = 0;
+  const days = DAY_FULL.map((name, i) => {
+    const date = addDays(from, i);
+    const ran = state.runs.filter((r) => r.date === date).reduce((t, r) => t + Number(r.distance_m || 0), 0);
+    const s = sessions.find((x) => x.date === date);
+    const goal = s ? Number(s.distance_m || 0) : 0;
+    total += ran; planned += goal;
+    const label = goal ? (goal / per).toFixed(1).replace(/\.0$/, "") : "";
+    return { key: date, name, today: date === today, label, state: ran || (s && s.status === "done") ? "done" : !s ? "rest" : date < today ? "missed" : "planned", onOpen: s ? () => props.onOpen(s) : undefined };
+  });
+  return <WeekStrip title="This Week" days={days} total={total / per} planned={planned / per} unit={units} />;
+}
+
+/** The right side of the goal row, and how far through the plan they are. */
+function goalSide(goal, vdot, today, planStart, measured) {
+  const left = daysBetween(today, goal.goal_date), all = Math.max(1, daysBetween(planStart, goal.goal_date));
+  const pred = predictRace(vdot, Number(goal.distance_m), { weeklyKm: goal.setup && goal.setup.weeklyM ? goal.setup.weeklyM / 1000 : undefined });
+  const when = left < 0 ? "Race Done" : left === 0 ? "Race Day" : left < 14 ? left + (left === 1 ? " Day" : " Days") : Math.ceil(left / 7) + " Weeks";
+  return { share: Math.max(0.03, Math.min(1, 1 - left / all)), sideLabel: measured ? "Predicted Today" : "To Go", side: measured ? formatClock(pred.low) + " to " + formatClock(pred.high) : when };
 }
 
 // ─── Apple Health ───
@@ -354,49 +412,6 @@ function GoalHero(props) {
             : <div style={{ fontSize: 15, fontWeight: 700, marginTop: 5 }}>Measured in Week 4</div>}
         </div>
       </div>
-    </div>
-  );
-}
-
-// ─── Today ───
-function TodayCard(props) {
-  const { sessions, today, units } = props;
-  const runs = sessions.filter((s) => s.type !== "strength");
-  const todays = runs.filter((s) => s.date === today && s.status !== "skipped");
-  const next = runs.find((s) => s.date > today && s.status === "planned");
-  const lift = sessions.find((s) => s.date === today && s.type === "strength");
-  const s = todays.find((x) => x.status === "planned") || todays[0];
-  return (
-    <div style={cardStyle}>
-      <div style={{ fontSize: 13, fontWeight: 600, color: FAINT }}>Today</div>
-      {s ? (
-        <div>
-          <button onClick={() => props.onOpen(s)} style={{ display: "block", width: "100%", textAlign: "left", background: "none", border: "none", padding: 0, color: INK }}>
-            <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10, marginTop: 4 }}>
-              <span style={{ fontSize: 24, fontWeight: 800, letterSpacing: "-.01em" }}>{TYPE_LABEL[s.type]}</span>
-              {s.distance_m ? <span style={{ fontSize: 24, fontWeight: 800, color: ACCENT, fontVariantNumeric: "tabular-nums" }}>{dist(Number(s.distance_m), units)}</span> : null}
-            </div>
-            <div style={{ fontSize: 14, color: MUTED, marginTop: 4 }}>{sessionSummary(s, units)}</div>
-          </button>
-          {s.status === "done" ? (
-            <div style={{ marginTop: 14, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-              <span style={{ display: "flex", alignItems: "center", gap: 8, color: "#16a34a", fontWeight: 700, fontSize: 15 }}><Check /> Done. Nice work.</span>
-              <button onClick={props.onLogOther} style={{ background: "none", border: "none", color: ACCENT, fontSize: 14.5, fontWeight: 700, padding: "8px 0", minHeight: 40 }}>Log Another Run</button>
-            </div>
-          ) : (
-            <Grid>
-              <button onClick={() => props.onOpen(s)} style={Object.assign({}, ghostBtn, { marginTop: 14 })}>Details</button>
-              <button onClick={() => props.onLog(s)} style={Object.assign({}, primaryBtn, { marginTop: 14, minHeight: 50, padding: 14 })}>Log Run</button>
-            </Grid>
-          )}
-        </div>
-      ) : (
-        <div>
-          <div style={{ fontSize: 24, fontWeight: 800, marginTop: 4 }}>{lift ? "Strength Day" : "Rest Day"}</div>
-          <p style={Object.assign({}, body, { marginTop: 4 })}>{lift ? "No run today. Heavy lower body on the Lift tab keeps your stride strong." : "Recovery is where the fitness happens."}{next ? " Next up: " + TYPE_LABEL[next.type] + " on " + DAY_FULL[weekdayIndex(next.date)] + "." : ""}</p>
-          <button onClick={props.onLogOther} style={Object.assign({}, ghostBtn, { marginTop: 14 })}>Log a Run Anyway</button>
-        </div>
-      )}
     </div>
   );
 }
@@ -542,7 +557,8 @@ function RecentRuns(props) {
   const [open, setOpen] = useState(null);
   const shareData = useMemo(() => (sharing ? runShare(sharing, "Run", units, props.handle) : null), [sharing]);
   if (!runs.length) return null;
-  const list = all ? runs.slice(0, 40) : runs.slice(0, 5);
+  const few = props.few || 5;
+  const list = all ? runs.slice(0, 40) : runs.slice(0, few);
   return (
     <div style={cardStyle}>
       <div style={Object.assign({}, h2, { marginBottom: 6 })}>Recent Runs</div>
@@ -550,8 +566,9 @@ function RecentRuns(props) {
         const pace = Number(r.duration_s) / (Number(r.distance_m) / 1000);
         return (
           <button key={r.id} onClick={() => setOpen(r)} style={{ width: "100%", display: "flex", alignItems: "center", gap: 12, padding: "11px 0", minHeight: 56, background: "none", border: "none", borderTop: i ? "1px solid #f3f4f6" : "none", textAlign: "left", color: INK }}>
+            {r.route ? <RouteThumb route={r.route} /> : <span style={{ width: 54, height: 54, borderRadius: 14, background: "#fff1e6", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><RunIcon size={24} color="#ea580c" /></span>}
             <span style={{ flex: 1, minWidth: 0 }}>
-              <span style={{ display: "block", fontSize: 15, fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>{dist(Number(r.distance_m), units)} <span style={{ color: FAINT, fontWeight: 600 }}>in {formatClock(Number(r.duration_s))}</span></span>
+              <span style={{ display: "block", fontSize: 16.5, fontWeight: 800, fontVariantNumeric: "tabular-nums" }}>{dist(Number(r.distance_m), units)} <span style={{ color: FAINT, fontWeight: 600 }}>in {formatClock(Number(r.duration_s))}</span></span>
               <span style={{ display: "block", fontSize: 12.5, color: FAINT, marginTop: 1 }}>{prettyDate(r.date, true)} · {paceStr(pace, units)}{r.rpe != null ? " · Effort " + Number(r.rpe) : ""}{r.pain && r.pain !== "none" ? " · Pain noted" : ""}</span>
             </span>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#c3cad5" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}><path d="M9 6l6 6-6 6" /></svg>
@@ -560,7 +577,7 @@ function RecentRuns(props) {
       })}
       {open && <RunDetail run={open} units={units} title={prettyDate(open.date, true)} onClose={() => setOpen(null)} onShare={() => setSharing(open)} onDelete={async () => { if (await props.onDelete(open)) setOpen(null); }} />}
       {sharing && <ShareStudio data={shareData} name={"forwardfit-run-" + sharing.date} text="Run done." flash={props.flash} onClose={() => setSharing(null)} />}
-      {runs.length > 5 && <button onClick={() => setAll(!all)} style={{ width: "100%", background: "none", border: "none", color: ACCENT, fontSize: 14, fontWeight: 700, padding: "12px 0 2px" }}>{all ? "Show Less" : "Show All Runs"}</button>}
+      {runs.length > few && <button onClick={() => setAll(!all)} style={{ width: "100%", background: "none", border: "none", color: ACCENT, fontSize: 14, fontWeight: 700, padding: "12px 0 2px" }}>{all ? "Show Less" : "Show All Runs"}</button>}
     </div>
   );
 }
