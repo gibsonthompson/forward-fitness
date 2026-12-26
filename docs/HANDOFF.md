@@ -59,6 +59,12 @@ Read this after `CLAUDE.md`, `docs/MASTER-CONTEXT.md` and `docs/AUDIT.md`. The m
 - **Unproven: buttons without Face ID.** Gibson was asked to unlock when he tapped Skip Rest. The intents now say `.alwaysAllowed`, but Apple's docs contradict themselves and other developers report both results. The alert's button is the backup that Apple documents as working while locked.
 - **Rest timer switch:** beside Active Workout in the app only. Build 11 also had it on the card, and Gibson asked for it off the card. Kept per phone in `ff-rest-on`. Saving a new length in Settings clears it.
 - **Build 12, faster minus and plus:** iOS keeps a `LiveActivityIntent` busy for up to 3 seconds after it runs (reported by another developer, not in Apple's docs). From iOS 26 those buttons use plain intents with `supportedModes`. If they ever do nothing, the intent is running in the extension instead of the app. Every redraw still takes iOS up to about a second. If it's still too slow, replace the reps stepper with one-tap rep numbers.
+- **Build 13, ending and sharing:**
+  - End on the card asks first, then Keep Going or End Workout. In the app, End is beside Active Workout and End Workout is at the bottom. Sets not done are left out. Ending with nothing done saves nothing.
+  - Swiping the app away takes the cards and the rest alert down (`LiveCards.appClosed`). iOS only tells an app that's still running, so `AppDelegate` stays awake about 30 seconds after leaving. **Swiped away later than that, the card stays**, and only End removes it. The sets are kept and can be resumed.
+  - Ending on the lock screen sends a "Workout Complete" alert. Tapping it opens the app, which saves and shows the share screen.
+  - Direct sharing (`SocialPlugin.swift`, `src/services/social.js`, `src/ui/SocialRow.jsx`): Instagram (saved to Photos first, then an unofficial link that could stop working) and Messages. Instagram and Facebook Stories are built but hidden until `MetaAppID` in `Info.plist` has Gibson's free Meta app ID. Snapchat and TikTok need approved developer accounts and aren't built.
+  - Never tried on a phone.
 - Apps can't change how long the lock screen stays lit.
 
 **Next:** AI routes (needs an OpenRouteService key), Apple Watch (on hold, no watch), plus the launch list in `docs/MASTER-CONTEXT.md` section 6.

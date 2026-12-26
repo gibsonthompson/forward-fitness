@@ -35,6 +35,7 @@ Current status, open decisions and next steps: @docs/HANDOFF.md (update it at th
 - **Build 9 (December 26)** adds friend profiles, weekly leaderboards, saving a friend's workout, report and block. Never tried with two real people.
 - **Build 10 (December 26)** makes the lock screen cards light and lets a whole workout be done from there. Gibson has seen the build 7 card on his iPhone.
 - **Builds 11 and 12 (December 26)** add a rest timer switch to the workout screen and make the card's minus and plus faster.
+- **Build 13 (December 26)** adds End Workout, clears the card when the app is swiped away, and shares straight to Instagram and Messages. Stories wait on a Meta app ID.
 - **Next native round:** Apple Watch. On hold, Gibson has no watch to test with.
 - **The `ios/` folder exists** (Swift packages, iPhone only, portrait, 1.0.0 build 1). Run `npm run cap:sync` after every change to the app, before building in Xcode.
 - **The Mac is on macOS 27.3.1 with Xcode 27.3** in Applications. Don't run the iPhone simulator, it overloads this Mac.
