@@ -57,7 +57,8 @@ Read this after `CLAUDE.md`, `docs/MASTER-CONTEXT.md` and `docs/AUDIT.md`. The m
 - Changes wait on the phone as `taps`, `edits` and `finishedAt` until the page takes them. A workout finished there is **saved when the app is next opened**, never by the sleeping page, so it can't save twice.
 - The "Rest Is Over" alert names the next set and has its own Set Done button (`RestAlert` in `LiveCardPlugin.swift`).
 - **Unproven: buttons without Face ID.** Gibson was asked to unlock when he tapped Skip Rest. The intents now say `.alwaysAllowed`, but Apple's docs contradict themselves and other developers report both results. The alert's button is the backup that Apple documents as working while locked.
-- **Build 11:** the rest timer has an on and off switch, on the card (the tag above the clock) and beside Active Workout. It's kept per phone in `ff-rest-on`. The length in Settings is unchanged, and saving a new length there clears the switch.
+- **Rest timer switch:** beside Active Workout in the app only. Build 11 also had it on the card, and Gibson asked for it off the card. Kept per phone in `ff-rest-on`. Saving a new length in Settings clears it.
+- **Build 12, faster minus and plus:** iOS keeps a `LiveActivityIntent` busy for up to 3 seconds after it runs (reported by another developer, not in Apple's docs). From iOS 26 those buttons use plain intents with `supportedModes`. If they ever do nothing, the intent is running in the extension instead of the app. Every redraw still takes iOS up to about a second. If it's still too slow, replace the reps stepper with one-tap rep numbers.
 - Apps can't change how long the lock screen stays lit.
 
 **Next:** AI routes (needs an OpenRouteService key), Apple Watch (on hold, no watch), plus the launch list in `docs/MASTER-CONTEXT.md` section 6.
