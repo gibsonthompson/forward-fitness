@@ -58,4 +58,22 @@ describe('coach endpoint plan proposals', () => {
     await handler({ method: 'POST', headers: { authorization: 'Bearer t' }, body: { messages: [{ role: 'user', content: 'Hi' }], context: 'x' } }, fakeRes())
     expect(sent[0].tools.map((t) => t.name)).not.toContain('propose_plan_change')
   })
+
+  it('says so when the model uses up its reply without answering', async () => {
+    vi.stubEnv('ANTHROPIC_API_KEY', 'test')
+    vi.stubEnv('VITE_SUPABASE_URL', 'https://example.supabase.co')
+    vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'anon')
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    let finished = null
+    vi.stubGlobal('fetch', vi.fn(async (url, init) => {
+      if (String(url).includes('/rpc/iron_ai_begin')) return Response.json({ ok: true, id: 'row', finish_key: 'k' })
+      if (String(url).includes('/rpc/iron_ai_finish')) { finished = JSON.parse(init.body); return Response.json(true) }
+      return sse([{ type: 'message_start', message: { usage: { input_tokens: 5 } } }, { type: 'message_delta', delta: { stop_reason: 'max_tokens' }, usage: { output_tokens: 6000 } }])
+    }))
+    const res = fakeRes()
+    await handler({ method: 'POST', headers: { authorization: 'Bearer t' }, body: { messages: [{ role: 'user', content: 'Hi' }] } }, res)
+    expect(res.out.chunks.map((c) => JSON.parse(c).t)).toEqual(['error'])
+    expect(finished.p_status).toBe('failed') // doesn't use up one of their messages
+    vi.restoreAllMocks()
+  })
 })

@@ -92,7 +92,8 @@ const PROPOSE_RULES = `
 When they ask to move a run, call propose_plan_change instead of only describing it. Before the call, write one or two short sentences explaining the change. Moves must stay within the same plan week, can't go into the past or past race day, can't put two runs on one day, and must keep an easy day or rest between hard days (threshold, intervals, fast reps, race pace, time trials, long runs). If what they ask breaks a rule, suggest the closest move that works. The app double-checks every proposal and they tap Apply to confirm.`;
 
 function callAnthropic(key, model, system, messages, withSearch, withPlan) {
-  const body = { model, max_tokens: 1500, system, messages, stream: true };
+  // The model thinks before it answers, and that counts toward max_tokens. Too low cuts replies off.
+  const body = { model, max_tokens: 6000, output_config: { effort: "low" }, system, messages, stream: true };
   const tools = [];
   if (withSearch) tools.push(WEB_SEARCH);
   if (withPlan) tools.push(PROPOSE_TOOL);
@@ -173,6 +174,7 @@ export default async function handler(req, res) {
   let usage = null; // running totals; the last message_delta has the final ones
   let complete = false;
   let answered = false;
+  let failedMid = false;
 
   const reader = upstream.body.getReader();
   const decoder = new TextDecoder();
@@ -219,13 +221,16 @@ export default async function handler(req, res) {
           try { const q = JSON.parse(toolInput[evt.index] || "{}").query; if (q) send("search", String(q).slice(0, 120)); } catch (e) {}
           delete toolInput[evt.index];
         } else if (evt.type === "error") {
+          failedMid = true;
           send("error", "The coach hit an error. Try again.");
         }
       }
     }
   } catch (e) {
+    failedMid = true;
     send("error", "The reply was cut off. Try again.");
   }
+  if (!answered && !failedMid) { console.error("coach empty reply", served); send("error", "The coach had no answer. Try asking another way."); }
   if (sources.length) send("sources", sources);
   // Before ending the response, because the function can be frozen right after it.
   await ai.finish({ entries: usage ? [{ model: served, usage }] : [], failed: !answered, unknown: !complete });
