@@ -23,6 +23,7 @@ class RunLocationPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate 
     private var recording = false
     private var askedPrecise = false
     private var tally: RunTally?
+    private var smoother = PointSmoother()
     private var speaks = false
     private lazy var voice = RunVoice()
     private let cards = OneAtATime()
@@ -50,6 +51,7 @@ class RunLocationPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate 
         DispatchQueue.main.async {
             let continued = self.running && self.recording
             if after == nil { self.log.clear() }
+            if !continued { self.smoother = PointSmoother() }
             self.askedPrecise = false
             let m = self.manager ?? self.makeManager()
             self.running = true
@@ -128,7 +130,7 @@ class RunLocationPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate 
     private func makeManager() -> CLLocationManager {
         let m = CLLocationManager()
         m.activityType = .fitness
-        m.desiredAccuracy = kCLLocationAccuracyBest
+        m.desiredAccuracy = kCLLocationAccuracyBestForNavigation // also uses the motion sensors. Costs some battery
         m.distanceFilter = kCLDistanceFilterNone
         m.pausesLocationUpdatesAutomatically = false // or iOS stops for good at a long red light
         m.showsBackgroundLocationIndicator = true
@@ -178,7 +180,9 @@ class RunLocationPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate 
         guard running else { return }
         for l in locations where l.horizontalAccuracy >= 0 { // negative means the fix isn't valid
             let trusted = l.verticalAccuracy > 0 && l.verticalAccuracy <= 20
-            let p = RunPoint(t: (l.timestamp.timeIntervalSince1970 * 1000).rounded(), lat: l.coordinate.latitude, lon: l.coordinate.longitude, acc: l.horizontalAccuracy, alt: trusted ? (l.altitude * 10).rounded() / 10 : nil)
+            let raw = RunPoint(t: (l.timestamp.timeIntervalSince1970 * 1000).rounded(), lat: l.coordinate.latitude, lon: l.coordinate.longitude, acc: l.horizontalAccuracy, alt: trusted ? (l.altitude * 10).rounded() / 10 : nil)
+            // Negative means iOS doesn't know.
+            guard let p = smoother.add(raw, speed: l.speed >= 0 ? l.speed : nil, course: l.course >= 0 && l.courseAccuracy >= 0 ? l.course : nil, speedAcc: l.speedAccuracy >= 0 ? l.speedAccuracy : nil) else { continue }
             log.append(p)
             if recording, tally?.add(p) == true, speaks, let t = tally { voice.say(t.speech) }
         }

@@ -13,6 +13,7 @@
 		FF0000000000000000000011 /* PointLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF0000000000000000000010 /* PointLog.swift */; };
 		FF0000000000000000000031 /* RunVoice.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF0000000000000000000030 /* RunVoice.swift */; };
 		FF0000000000000000000021 /* RunTally.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF0000000000000000000020 /* RunTally.swift */; };
+		FF00000000000000000000A1 /* PointSmoother.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF00000000000000000000A0 /* PointSmoother.swift */; };
 		FF0000000000000000000013 /* RunLocationPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF0000000000000000000012 /* RunLocationPlugin.swift */; };
 		504EC3081FED79650016851F /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 504EC3071FED79650016851F /* AppDelegate.swift */; };
 		504EC30D1FED79650016851F /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 504EC30B1FED79650016851F /* Main.storyboard */; };
@@ -64,6 +65,7 @@
 		FF0000000000000000000010 /* PointLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PointLog.swift; sourceTree = "<group>"; };
 		FF0000000000000000000030 /* RunVoice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunVoice.swift; sourceTree = "<group>"; };
 		FF0000000000000000000020 /* RunTally.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunTally.swift; sourceTree = "<group>"; };
+		FF00000000000000000000A0 /* PointSmoother.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PointSmoother.swift; sourceTree = "<group>"; };
 		FF0000000000000000000012 /* RunLocationPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunLocationPlugin.swift; sourceTree = "<group>"; };
 		504EC3071FED79650016851F /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		504EC30C1FED79650016851F /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/Main.storyboard; sourceTree = "<group>"; };
@@ -133,6 +135,7 @@
 				FF0000000000000000000010 /* PointLog.swift */,
 				FF0000000000000000000030 /* RunVoice.swift */,
 				FF0000000000000000000020 /* RunTally.swift */,
+				FF00000000000000000000A0 /* PointSmoother.swift */,
 				FF0000000000000000000012 /* RunLocationPlugin.swift */,
 				FF0000000000000000000205 /* HealthPlugin.swift */,
 				FF0000000000000000000211 /* SocialPlugin.swift */,
@@ -276,6 +279,7 @@
 				FF0000000000000000000011 /* PointLog.swift in Sources */,
 				FF0000000000000000000031 /* RunVoice.swift in Sources */,
 				FF0000000000000000000021 /* RunTally.swift in Sources */,
+				FF00000000000000000000A1 /* PointSmoother.swift in Sources */,
 				FF0000000000000000000013 /* RunLocationPlugin.swift in Sources */,
 				FF0000000000000000000102 /* WorkoutCard.swift in Sources */,
 				FF0000000000000000000104 /* LiveCards.swift in Sources */,
@@ -444,7 +448,7 @@
 				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = 26PM95Y7F2;
-				CURRENT_PROJECT_VERSION = 15;
+				CURRENT_PROJECT_VERSION = 16;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -468,7 +472,7 @@
 				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = 26PM95Y7F2;
-				CURRENT_PROJECT_VERSION = 15;
+				CURRENT_PROJECT_VERSION = 16;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -489,7 +493,7 @@
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 15;
+				CURRENT_PROJECT_VERSION = 16;
 				DEVELOPMENT_TEAM = 26PM95Y7F2;
 				INFOPLIST_FILE = Live/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
@@ -513,7 +517,7 @@
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 15;
+				CURRENT_PROJECT_VERSION = 16;
 				DEVELOPMENT_TEAM = 26PM95Y7F2;
 				INFOPLIST_FILE = Live/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
