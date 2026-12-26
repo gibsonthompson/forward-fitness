@@ -33,7 +33,7 @@ import { recommend, plannedSets, workSetsOf } from "./lib/progression";
 import { workoutCard, applyTaps } from "./lib/liveCard";
 import { showWorkoutCard, setCardRest, nextSetText, endWorkoutCard, watchCard } from "./services/liveCard";
 import { workSets, bestSet, getLast, toggleSet, nextSet, cleanExercises } from "./lib/sets";
-import { restSecondsFrom, newRest, restLeft, adjustedRest, saveRest, loadRest } from "./lib/rest";
+import { DEFAULT_REST, restSecondsFrom, newRest, restLeft, adjustedRest, saveRest, loadRest } from "./lib/rest";
 import { readLocal, writeLocal, clearLocal, claimOldData, hasDraft, signInName, signOutNotice } from "./lib/localData";
 import { flushPending, pendingSessions } from "./services/stopwatch";
 import { HAS_HEALTH, healthState, checkHealth, saveLiftToHealth, removeFromHealth } from "./services/health";
@@ -557,6 +557,7 @@ function Main(props) {
         setDraftVersion((v) => v + 1);
       }
       if (r.finishedAt) { finishedAt = r.finishedAt; finish(); }
+      if (r.restOn != null) switchRest(r.restOn);
       if (r.restTouched) setRest(r.rest && r.rest.endsAt > Date.now() ? r.rest : null);
     });
     return () => { document.removeEventListener("visibilitychange", finish); stop(); };
@@ -578,6 +579,14 @@ function Main(props) {
     document.addEventListener("visibilitychange", look);
     return () => document.removeEventListener("visibilitychange", look);
   }, [USER_ID]);
+  // On or off, switched from the workout or the lock screen and kept on this phone. The length in Settings stays as it was.
+  const [restPref, setRestPref] = useState(() => readLocal("ff-rest-on", USER_ID, null));
+  const restOn = restPref == null ? profile.restSeconds > 0 : restPref;
+  function switchRest(on) {
+    setRestPref(on);
+    writeLocal("ff-rest-on", USER_ID, on);
+    if (on === false) setRest(null);
+  }
   async function startRest(seconds) {
     const r = newRest(seconds, Date.now());
     setRest(r);
@@ -732,9 +741,11 @@ function Main(props) {
   }
 
   async function saveProfile(p) {
+    const before = profileRef.current.restSeconds;
     const next = Object.assign({}, profileRef.current, p); // keep custom arrays intact
     try {
       await persistProfile(next);
+      if (p.restSeconds !== before) { setRestPref(null); clearLocal("ff-rest-on", USER_ID); } // a new length decides again, and 0 means off
       setShowSettings(false);
       flash("Settings saved");
     } catch (e) {
@@ -902,7 +913,7 @@ function Main(props) {
 
       <div style={{ padding: "16px 20px" }}>
         {tab === "home" && <HomeTab profile={profile} workouts={workouts} splits={currentSplits} weekSchedule={profile.weekSchedule || []} draft={draftSummary(USER_ID, currentSplits)} runDraft={loadRunDraft(USER_ID)} capture={capture} version={foodVersion} runVersion={runVersion} healthRuns={healthRuns} social={social} go={go} onGoals={dbOk ? () => setSetup("edit") : null} />}
-        {tab === "workout" && <WorkoutTab key={draftVersion} intent={intent} onIntentDone={() => setIntent(null)} onTimer={() => go("timer")} onAddSplit={addSplit} onUpdateSplit={updateSplit} onApplyPlan={applyPlan} userId={USER_ID} workouts={workouts} onSave={saveWorkout} onUpdate={updateWorkout} onDelete={deleteWorkout} flash={flash} startRest={startRest} stopRest={stopRest} restSeconds={profile.restSeconds} onCreateExercise={addCustomExercise} splits={currentSplits} weekSchedule={profile.weekSchedule || []} onSaveSchedule={saveSchedule} onSyncSplit={syncSplitFromWorkout} profile={profile} onSaveProfile={updateProfile} onPost={social.createPost} />}
+        {tab === "workout" && <WorkoutTab key={draftVersion} intent={intent} onIntentDone={() => setIntent(null)} onTimer={() => go("timer")} onAddSplit={addSplit} onUpdateSplit={updateSplit} onApplyPlan={applyPlan} userId={USER_ID} workouts={workouts} onSave={saveWorkout} onUpdate={updateWorkout} onDelete={deleteWorkout} flash={flash} startRest={startRest} stopRest={stopRest} restSeconds={profile.restSeconds || DEFAULT_REST} restOn={restOn} onRestSwitch={switchRest} onCreateExercise={addCustomExercise} splits={currentSplits} weekSchedule={profile.weekSchedule || []} onSaveSchedule={saveSchedule} onSyncSplit={syncSplitFromWorkout} profile={profile} onSaveProfile={updateProfile} onPost={social.createPost} />}
         {tab === "run" && <RunTab userId={USER_ID} version={runVersion} healthRuns={healthRuns} onHealthRun={(id) => setHealthRuns((l) => l.filter((r) => r.healthId !== id))} onSaved={(id) => { setHealthRuns((l) => l.filter((r) => r.healthId !== id)); if (HAS_HEALTH) lookForRuns().catch(() => {}); }} onHealth={() => setPanel("health")} weightLb={profile.heightIn ? profile.weight : null} flash={flash} intent={intent} onIntentDone={() => setIntent(null)} onPost={social.createPost} autoPost={!!profile.autoPost} handle={(social.state.me && social.state.me.username) || profile.username} />}
         {tab === "food" && <FoodTab profile={profile} capture={capture} version={foodVersion} flash={flash} onSaveProfile={updateProfile} onGoals={() => setSetup("edit")} />}
         {tab === "timer" && <StopwatchTab userId={USER_ID} flash={flash} />}
@@ -1004,7 +1015,7 @@ const restBtn = { background: "rgba(255,255,255,.1)", border: "1px solid rgba(25
 
 // ─── WORKOUT TAB ───
 function WorkoutTab(props) {
-  const { workouts, onSave, onUpdate, onDelete, flash, startRest, stopRest, restSeconds, onCreateExercise, splits, weekSchedule, onSaveSchedule, onSyncSplit, userId: USER_ID } = props;
+  const { workouts, onSave, onUpdate, onDelete, flash, startRest, stopRest, restSeconds, restOn, onCreateExercise, splits, weekSchedule, onSaveSchedule, onSyncSplit, userId: USER_ID } = props;
 
   const [workout, setWorkout] = useState(() => {
     const d = readLocal("ff-draft", USER_ID, null);
@@ -1035,8 +1046,8 @@ function WorkoutTab(props) {
     const split = activeSplitId ? splits.find((s) => s.id === activeSplitId) : null;
     // The same goal as the greyed-out reps on each set.
     const goalOf = (exId, s) => { const t = targetFor(exId).t; return s.goal || recommend(findEx(exId), workouts, t).repGoal || t.repLow; };
-    showWorkoutCard(workoutCard({ owner: USER_ID, name: split ? split.name : "Your Workout", startedAt: startedAt || openedAt.current, exercises: workout.exercises, restSeconds, goalOf, nameOf: (id) => { const e = findEx(id); return e ? e.name : "Exercise"; } }));
-  }, [workout, activeSplitId, startedAt, restSeconds]);
+    showWorkoutCard(workoutCard({ owner: USER_ID, name: split ? split.name : "Your Workout", startedAt: startedAt || openedAt.current, exercises: workout.exercises, restSeconds, restOn, goalOf, nameOf: (id) => { const e = findEx(id); return e ? e.name : "Exercise"; } }));
+  }, [workout, activeSplitId, startedAt, restSeconds, restOn]);
 
   // Sets and rep range for an exercise: the workout's saved target, or a research-based default.
   function targetFor(exId, splitArg) {
@@ -1124,7 +1135,7 @@ function WorkoutTab(props) {
     // Decided from what's on screen, before the update. React may run the updater later.
     const finishing = !workout.exercises[exIdx].sets[setIdx].done;
     mutateExercise(exIdx, (ex) => ({ exerciseId: ex.exerciseId, sets: ex.sets.map((s, si) => (si === setIdx ? toggleSet(s, goal) : s)) }));
-    if (finishing && restSeconds > 0) startRest(restSeconds);
+    if (finishing && restOn) startRest(restSeconds);
   }
   function addSet(exIdx) {
     mutateExercise(exIdx, (ex) => ({ exerciseId: ex.exerciseId, sets: ex.sets.concat([nextSet(ex.sets[ex.sets.length - 1])]) }));
@@ -1283,12 +1294,17 @@ function WorkoutTab(props) {
 
       {workout.exercises.length > 0 && (
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
-          <button onClick={discardWorkout} style={{ display: "flex", alignItems: "center", gap: 4, background: "none", border: "none", color: "#6b7280", fontSize: 14, fontWeight: 600, padding: "4px 0" }}>
+          <span style={{ flex: 1 }}><button onClick={discardWorkout} style={{ display: "flex", alignItems: "center", gap: 4, background: "none", border: "none", color: "#6b7280", fontSize: 14, fontWeight: 600, padding: "4px 0" }}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6" /></svg>
             Discard
-          </button>
+          </button></span>
           <span style={{ fontSize: 13, fontWeight: 700, color: "#1a2332", letterSpacing: ".02em", textTransform: "uppercase" }}>Active Workout</span>
-          <span style={{ width: 64 }} />
+          <span style={{ flex: 1, display: "flex", justifyContent: "flex-end" }}>
+            <button role="switch" aria-checked={restOn} aria-label="Rest timer" onClick={() => props.onRestSwitch(!restOn)} style={{ display: "flex", alignItems: "center", gap: 5, border: "none", borderRadius: 17, minHeight: 34, padding: "0 11px", fontSize: 13, fontWeight: 700, whiteSpace: "nowrap", background: restOn ? "#e8f0fe" : "#eef1f5", color: restOn ? "#1a73e8" : "#6b7280" }}>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="14" r="8" /><path d="M12 10v4M9 2h6" /></svg>
+              {restOn ? "Rest On" : "Rest Off"}
+            </button>
+          </span>
         </div>
       )}
 

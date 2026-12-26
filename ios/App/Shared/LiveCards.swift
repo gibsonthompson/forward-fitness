@@ -19,6 +19,7 @@ struct WorkoutAttributes: ActivityAttributes {
         var done: Int
         var total: Int
         var restEndsAt: Date?
+        var restOn: Bool
         var canPutOff: Bool
         var finished: Bool
     }
@@ -103,6 +104,22 @@ struct RepsIntent: LiveActivityIntent {
 }
 
 @available(iOS 17.0, *)
+struct RestSwitchIntent: LiveActivityIntent {
+    static var title: LocalizedStringResource = "Turn Rest Timer On or Off"
+    static var isDiscoverable = false
+    static var authenticationPolicy: IntentAuthenticationPolicy = .alwaysAllowed
+    @Parameter(title: "On") var on: Bool
+    init() {}
+    init(on: Bool) { self.on = on }
+    func perform() async throws -> some IntentResult {
+        #if !LIVE_EXTENSION
+        await LiveCards.change { $0.switchRest(on) }
+        #endif
+        return .result()
+    }
+}
+
+@available(iOS 17.0, *)
 struct PutOffIntent: LiveActivityIntent {
     static var title: LocalizedStringResource = "Do Later"
     static var isDiscoverable = false
@@ -168,7 +185,7 @@ enum LiveCards {
     static func show(_ card: WorkoutCard) async {
         let first = card.sets.first, note = card.note
         let rest = card.rest.map { Date(timeIntervalSince1970: $0.endsAt / 1000) }.flatMap { $0 > Date() ? $0 : nil }
-        let state = WorkoutAttributes.ContentState(key: first?.key, exercise: first?.exercise ?? "", set: first?.set ?? "", note: note?.text ?? "", noteNow: note?.now ?? false, weight: first?.weight ?? 0, reps: first?.reps, done: card.done, total: card.total, restEndsAt: rest, canPutOff: first != nil && card.canPutOff, finished: card.finishedAt != nil)
+        let state = WorkoutAttributes.ContentState(key: first?.key, exercise: first?.exercise ?? "", set: first?.set ?? "", note: note?.text ?? "", noteNow: note?.now ?? false, weight: first?.weight ?? 0, reps: first?.reps, done: card.done, total: card.total, restEndsAt: rest, restOn: card.restOn, canPutOff: first != nil && card.canPutOff, finished: card.finishedAt != nil)
         // iOS redraws the card when it goes stale, which is how it notices that the rest is over.
         let content = ActivityContent(state: state, staleDate: rest)
         let start = Date(timeIntervalSince1970: card.startedAt / 1000)

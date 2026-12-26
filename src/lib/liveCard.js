@@ -20,7 +20,7 @@ function order(exercises) {
 }
 
 /** nameOf(exerciseId) and goalOf(exerciseId, set) come from the screen, so the card offers the same reps. */
-export function workoutCard({ owner, name, startedAt, exercises, restSeconds, nameOf, goalOf }) {
+export function workoutCard({ owner, name, startedAt, exercises, restSeconds, restOn, nameOf, goalOf }) {
   const all = exercises.reduce((a, ex) => a.concat(ex.sets), []);
   const sets = [], begun = at(exercises), last = begun < 0 ? null : exercises[begun].sets.filter((s) => s.done).pop();
   for (const ei of order(exercises)) {
@@ -36,7 +36,7 @@ export function workoutCard({ owner, name, startedAt, exercises, restSeconds, na
       });
     });
   }
-  return { owner, name, startedAt, restSeconds, sets, lastGroup: last ? groupOf(begun, exercises[begun]) : null, lastWeight: last ? Number(last.weight) || 0 : null, done: all.filter((s) => s.done).length, total: all.length };
+  return { owner, name, startedAt, restSeconds, restOn: restOn !== false, sets, lastGroup: last ? groupOf(begun, exercises[begun]) : null, lastWeight: last ? Number(last.weight) || 0 : null, done: all.filter((s) => s.done).length, total: all.length };
 }
 
 /** What the alert says when the rest ends. The same words as restText in WorkoutCard.swift. */

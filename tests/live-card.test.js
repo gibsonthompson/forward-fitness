@@ -7,7 +7,7 @@ const card = (exercises) => workoutCard({ owner: 'u', name: 'Push', startedAt: 1
 describe('lock screen card', () => {
   it('lists what is left, warm-ups numbered on their own', () => {
     const c = card([{ exerciseId: 'bench', sets: [set({ warmup: true, weight: '45', reps: '10', done: true }), set(), set({ reps: '6' })] }, { exerciseId: 'dip', sets: [set({ weight: '', goal: null }), set({ warmup: true, weight: '', reps: '' })] }])
-    expect(c.done).toBe(1); expect(c.total).toBe(5)
+    expect(c.done).toBe(1); expect(c.restOn).toBe(true); expect(c.total).toBe(5)
     expect(c.sets.map((s) => s.exercise + '|' + s.set + '|' + s.weight + '|' + s.reps)).toEqual(['BENCH|Set 1 of 2|135|8', 'BENCH|Set 2 of 2|135|6', 'DIP|Set 1 of 1|0|10', 'DIP|Warm-Up 1 of 1|0|null'])
   })
   it('follows someone who skips around, then comes back for what they skipped', () => {

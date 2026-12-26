@@ -23,13 +23,12 @@ struct Countdown: View {
 }
 
 /// Three rows, kept under the 160 points Apple allows.
-struct WorkoutCardView<Steppers: View, Buttons: View>: View {
-    let startedAt: Date
+struct WorkoutCardView<Clock: View, Steppers: View, Buttons: View>: View {
     let exercise: String
     let set: String
     let note: String
     let noteNow: Bool
-    let restEndsAt: Date? // nil when not resting
+    @ViewBuilder let clock: Clock // ClockLabel, inside a button
     @ViewBuilder let steppers: Steppers
     @ViewBuilder let buttons: Buttons
     private let c = Shades.light
@@ -46,14 +45,7 @@ struct WorkoutCardView<Steppers: View, Buttons: View>: View {
                     .font(.system(size: 14, weight: .medium))
                 }
                 Spacer(minLength: 0)
-                VStack(alignment: .trailing, spacing: -1) {
-                    Text(restEndsAt == nil ? "Time" : "Rest").font(.system(size: 12, weight: .semibold)).foregroundStyle(restEndsAt == nil ? c.dim : c.blue)
-                    Group {
-                        if let end = restEndsAt { Countdown(to: end) } else { Text(startedAt, style: .timer).monospacedDigit().multilineTextAlignment(.trailing) }
-                    }
-                    .font(.system(size: 25, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6)
-                }
-                .frame(width: 84, alignment: .trailing)
+                clock
             }
             .padding(.horizontal, 4).padding(.bottom, 4)
             steppers
@@ -61,6 +53,29 @@ struct WorkoutCardView<Steppers: View, Buttons: View>: View {
         }
         .foregroundStyle(c.ink)
         .padding(.horizontal, 12).padding(.top, 11).padding(.bottom, 8)
+    }
+}
+
+/// The rest counting down in blue, or how long the workout has taken. The tag on top is the rest timer's switch.
+struct ClockLabel: View {
+    let startedAt: Date
+    let restEndsAt: Date? // nil when not resting
+    let restOn: Bool
+    private let c = Shades.light
+    var body: some View {
+        VStack(alignment: .trailing, spacing: 1) {
+            HStack(spacing: 3) {
+                Image(systemName: "timer").font(.system(size: 10, weight: .bold))
+                Text(restOn ? "Rest On" : "Rest Off").font(.system(size: 11.5, weight: .bold)).lineLimit(1).fixedSize()
+            }
+            .foregroundStyle(restOn ? .white : c.dim).padding(.horizontal, 7).frame(height: 18)
+            .background(restOn ? c.blue : c.soft, in: Capsule())
+            Group {
+                if let end = restEndsAt { Countdown(to: end).foregroundStyle(c.blue) } else { Text(startedAt, style: .timer).monospacedDigit().multilineTextAlignment(.trailing).foregroundStyle(c.ink) }
+            }
+            .font(.system(size: 22, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6)
+        }
+        .frame(width: 84, alignment: .trailing).contentShape(Rectangle())
     }
 }
 

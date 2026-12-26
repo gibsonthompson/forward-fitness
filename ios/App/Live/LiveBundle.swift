@@ -56,7 +56,9 @@ struct WorkoutLive: Widget {
                 if c.state.key == nil {
                     AllDoneView(total: c.state.total, finished: c.state.finished) { WorkoutButtons(state: c.state, resting: false, shades: .light) }
                 } else {
-                    WorkoutCardView(startedAt: c.attributes.startedAt, exercise: c.state.exercise, set: c.state.set, note: c.state.note, noteNow: c.state.noteNow, restEndsAt: rest) {
+                    WorkoutCardView(exercise: c.state.exercise, set: c.state.set, note: c.state.note, noteNow: c.state.noteNow) {
+                        Button(intent: RestSwitchIntent(on: !c.state.restOn)) { ClockLabel(startedAt: c.attributes.startedAt, restEndsAt: rest, restOn: c.state.restOn) }.buttonStyle(.plain)
+                    } steppers: {
                         WorkoutSteppers(state: c.state, shades: .light)
                     } buttons: {
                         WorkoutButtons(state: c.state, resting: rest != nil, shades: .light)
