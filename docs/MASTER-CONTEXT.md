@@ -49,13 +49,13 @@ Sharing and friends support those two. The destination is a premium iPhone app w
 | Area | Status |
 |---|---|
 | Lifting log, splits, schedule, plate calculator | Live. Only sets that were done are saved and counted |
-| First-time setup, Home tab, Food tab | **Built December 25.** Photo estimates have never run against the real AI |
+| First-time setup, Home tab, Food tab | **Built December 25.** Meal estimates confirmed against the real AI December 26 |
 | Rest timer | Live. Runs from the clock, survives lock and reload. No alert on a locked iPhone until the native build |
 | Progression engine (weight and rep goals) | Live, tested |
 | Timer tab with laps and history | Live |
 | Progress, records, streaks, achievements | Live, breaks past 200 workouts (section 5) |
 | Running coach engine and plans | Live, tested |
-| AI personalization of running plans | Built, **unproven in production** |
+| AI personalization of running plans | **Confirmed live** December 26 |
 | AI coach chat | Live on the web. The API now allows the native app, untested on a device |
 | Friends, feed, Props, comments, notifications | Built. Friend profiles, weekly leaderboards, report and block **built December 26** (build 9), never used by two real people. Nobody is alerted about a report yet |
 | Share card, photo editor, photos on posts | Built December 25. Instagram and Facebook Story buttons go live in build 14 |
@@ -155,7 +155,7 @@ All ten numbered items and all the smaller gaps were confirmed on December 24. `
 8. **Permission messages: added December 24** for location, camera and saving photos.
 
 ### Unproven
-9. **AI plan personalization has never been confirmed live.** The database has 4 running plans and none has `phases.source = "ai"`. All 4 were created before the feature was committed, so they prove nothing either way. Both this and the coach's "move a run" card have only been tested with a fake model.
+9. **AI plan personalization: confirmed live December 26,** along with the coach moving a run.
 10. **AI personalization is lost** when a plan is rebuilt after a missed week or a fitness change.
 
 ### Smaller gaps
@@ -358,7 +358,7 @@ Route suggestions can be tested on the web before GPS recording is finished.
 
 1. Test the first TestFlight build on his iPhone.
 2. App Store Connect opened and agreements accepted.
-3. A live test of the AI coach: create a running goal, look for "personalized" under Why Your Plan Changed, then ask the coach to move a run.
+3. The Geoapify key for the route maker.
 4. A free Meta app ID, when the Instagram Story button is built.
 5. Website photos and copy direction.
 6. A monthly spend limit set in the Anthropic Console.

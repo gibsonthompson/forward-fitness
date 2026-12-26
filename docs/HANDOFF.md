@@ -13,7 +13,7 @@ Read this after `CLAUDE.md`, `docs/MASTER-CONTEXT.md` and `docs/AUDIT.md`. The m
 **December 25, third session:** runs record with the phone locked, in build 3. Simulated only: a 40 minute locked stretch, a reload and a closed app all kept the run. **Never tried on a real phone.** How it works is at the top of `docs/run-tracking.md`. The iPhone privacy manifest now declares precise location and fitness data, so the App Store privacy answers must match.
 
 **December 25, fourth session:**
-- **All AI is down until Gibson replaces the Anthropic key in Vercel.** The logs show `invalid x-api-key` for both the Coach and meal photos. No AI feature has ever worked for a real user yet. The `vercel` CLI is signed in on this Mac: `npx vercel logs -p forward-fitness --scope gibsons-projects-5e8518d1 --since 6h`.
+- AI was down until December 26 (key problem, now fixed). The `vercel` CLI is signed in on this Mac: `npx vercel logs -p forward-fitness --scope gibsons-projects-5e8518d1 --since 6h`.
 - **Invite links:** `https://forwardfitness.app/invite/<username>` (`site/invite.html`, `src/lib/invite.js`). After sign-in the app offers to send that person a friend request. The link opens the website, not the iPhone app. Opening the app directly needs Universal Links.
 - **Renamed:** App Store name is "ForwardFit: Train and Track", and the app says ForwardFit. The website still says Forward Fitness.
 
@@ -85,9 +85,9 @@ Read this after `CLAUDE.md`, `docs/MASTER-CONTEXT.md` and `docs/AUDIT.md`. The m
 
 **December 26, keys:**
 - `APNS_KEY` and `APNS_KEY_ID` are Vercel secrets (Production). Apple accepts the key. No iPhone has registered yet (`iron_push_devices` is empty), so no alert has ever been delivered.
-- **AI is still down.** The replaced `ANTHROPIC_API_KEY` works but isn't scoped to a workspace, and Anthropic refuses every request with a 400 that says so. It needs a key created inside a workspace.
-- The Coach's reply cap was 1,500 tokens including the model's thinking, which could cut answers off. Now 6,000 at low effort. Untested until the AI works.
-- Live AI check: account `fftest-aicheck`, made December 26 for testing the real endpoints. Delete it when AI is confirmed.
+- **AI works in production (confirmed December 26).** Tested live: Coach answers, web search with sources, meals from text and photo, running plan personalization (two plans, both passed the guardrails, about 18 s) and the Coach's move-a-run proposal. The key must be created inside an Anthropic workspace. **Vercel only picks up a changed key after a redeploy.**
+- The Coach's reply cap was 1,500 tokens including the model's thinking, which could cut answers off. Now 6,000 at low effort. A full 4 day plan came back complete.
+- Live AI check: account `fftest-aicheck`, made December 26 for testing the real endpoints. Still needed to test the route maker, then delete it.
 
 **Next:** AI routes (needs an OpenRouteService key), Apple Watch (on hold, no watch), plus the launch list in `docs/MASTER-CONTEXT.md` section 6.
 
@@ -96,10 +96,10 @@ Read this after `CLAUDE.md`, `docs/MASTER-CONTEXT.md` and `docs/AUDIT.md`. The m
 | Area | State |
 |---|---|
 | Audit | **Rounds 1 to 3 done** (findings 1, 2, 3, 7, 9, most of 13 and the message part of 5). Round 3 has never run on a device |
-| AI usage limits | **Built** (finding 4). Never run against the real AI |
+| AI usage limits | **Built** (finding 4). Running against the real AI |
 | Forward Fitness Pro | **Planned.** Don't build payments yet |
 | Running coach engine, tables, Run tab | **Done** |
-| AI plan personalization and coach run moves | Built, **never confirmed live** |
+| AI plan personalization and coach run moves | **Confirmed live** December 26 through the API. Not yet tapped through on a phone |
 | Lifting progression engine | **Live, tested** |
 | Timer | **Live**, opened from Lift and Profile. Don't redesign |
 | Rest timer | **Fixed.** Not yet tried on a real iPhone |
@@ -120,7 +120,7 @@ These need him. Don't act on the account items without his answer.
 
 1. **Anthropic spend limit.** Set a monthly limit in the Console.
 2. **TestFlight:** add himself as an internal tester, install, and test.
-3. **Live AI test.** Create a running goal, look for "personalized" under Why Your Plan Changed, then ask the coach to move a run.
+3. **Geoapify key.** `GEOAPIFY_API_KEY` in Vercel, then redeploy and test routes.
 4. **Stuck June account.** One user created 2026-06-10 was never email-confirmed, so they can't sign in. Confirm it?
 5. **Test account `fftestrun710176`.** Delete it, or keep it for product screenshots?
 6. **Website photo picks and copy direction.** See section 7.
