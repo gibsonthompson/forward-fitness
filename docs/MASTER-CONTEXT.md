@@ -53,7 +53,7 @@ Sharing and friends support those two. The destination is a premium iPhone app w
 | Rest timer | Live. Runs from the clock, survives lock and reload. No alert on a locked iPhone until the native build |
 | Progression engine (weight and rep goals) | Live, tested |
 | Timer tab with laps and history | Live |
-| Progress, records, streaks, achievements | Live, breaks past 200 workouts (section 5) |
+| Progress, records, streaks, achievements | Live. All workouts load (build 17) |
 | Running coach engine and plans | Live, tested |
 | AI personalization of running plans | **Confirmed live** December 26 |
 | AI coach chat | Live on the web. The API now allows the native app, untested on a device |
@@ -62,7 +62,7 @@ Sharing and friends support those two. The destination is a premium iPhone app w
 | Lock-screen alerts | Built, and the Apple push key is in Vercel (December 26). Never delivered to a real phone |
 | iOS project (`ios/` folder) | **Build 1 uploaded to TestFlight** December 25. Not yet tried on a device |
 | GPS run tracking | **Built, including with the phone locked** (build 3), with a street map, voice and elevation (build 6), and lined up with the exact street (build 16). Never tried on a real run |
-| AI running routes | **Built December 26, hidden** until `GEOAPIFY_API_KEY` is in Vercel. Never run against the real service |
+| AI running routes | **Live December 26.** Tested against the real service, never run by a person |
 | Live Activity (lock screen cards) | **Built December 25** (build 7), seen on Gibson's iPhone. Build 10 is light and runs the whole workout from the lock screen |
 | Apple Health | **Built December 26** (build 8). Never tried on a phone |
 | Apple Watch | **Not built** |
@@ -146,7 +146,7 @@ All ten numbered items and all the smaller gaps were confirmed on December 24. `
 1. **Rest timer: fixed December 24.** It stores when rest ends (`src/lib/rest.js`). The alert on a locked phone comes with the native build.
 2. **AI usage limits: built December 24.** 25 Coach messages and 5 personalized plans a day, and $2 of AI cost a month per person. Forward Fitness accounts only.
 3. **No password recovery.** Usernames map to synthetic emails, so a forgotten password means a lost account. Add an optional real recovery email, without breaking existing logins.
-4. **Only the last 200 workouts load.** After that, records, level, streaks and "last time" can be wrong. Load all history in pages, or calculate stats in the database.
+4. **Only the last 200 workouts loaded: fixed December 26.**
 5. **Lifting tests: added December 24.** Streaks, records and the share summary are still inside `App.jsx` with no tests.
 
 ### Blocks the native app
@@ -162,8 +162,6 @@ All ten numbered items and all the smaller gaps were confirmed on December 24. `
 - **Bodyweight lifts get no goal.** `progression.js` skips any set with a weight of 0, so pull-ups and dips done without added weight never get a rep target. Check the same thing in the stats and records.
 - Lifting is pounds only. No kilograms.
 - Workout length is worked out for the share card, but not saved with the workout.
-- Past workouts don't show when the app opens offline.
-- If a finished workout fails to save, the draft stays but there's no automatic retry.
 - No way to log how hard a set felt. Reps in reserve would improve the goals.
 - No exercise demos.
 - No crash or error reporting.
@@ -358,11 +356,9 @@ Route suggestions can be tested on the web before GPS recording is finished.
 
 1. Test the first TestFlight build on his iPhone.
 2. App Store Connect opened and agreements accepted.
-3. The Geoapify key for the route maker.
-4. A free Meta app ID, when the Instagram Story button is built.
-5. Website photos and copy direction.
-6. A monthly spend limit set in the Anthropic Console.
-7. From the November notes: whether to confirm one stuck June account, and whether to delete the `fftestrun710176` test account.
+3. Website photos and copy direction.
+4. A monthly spend limit set in the Anthropic Console.
+5. From the November notes: whether to confirm one stuck June account, and whether to delete the `fftestrun710176` test account.
 
 ---
 

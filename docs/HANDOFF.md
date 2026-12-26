@@ -83,13 +83,26 @@ Read this after `CLAUDE.md`, `docs/MASTER-CONTEXT.md` and `docs/AUDIT.md`. The m
 - `kCLLocationAccuracyBestForNavigation` uses more battery. Measure it on a real run.
 - Never tried on a phone.
 
+**December 26 (build 17): never lose anything** (audit findings 6, 8, 11 and 15).
+- **Workouts** go into a queue on the phone first (`src/services/workouts.js`, rules in `src/lib/workoutQueue.js`), with an ID made there (`newId`), then to the database. Sending twice replaces instead of adding. It syncs when the connection returns, the app comes back, or every 20 seconds while open.
+- **All workouts load**, in pages of 500. Two on one day keep their order.
+- **A copy of the log, settings and running plan** is on the phone in IndexedDB (`src/services/phoneCopy.js`), used after 2 seconds without an answer. Signing out deletes it. Workouts still waiting stay for their owner.
+- An expired sign-in with no signal still opens the app (`keptSession`). Before loading or saving, `signedIn()` makes sure requests don't go out signed out, because those come back empty instead of failing.
+- **Settings** send only what changed, through `iron_save_settings`. Older builds still overwrite everything.
+- **Running** changes go through `iron_run_save`: one action, one all-or-nothing call. `runChanges()` works everything out first. 'stale' means the plan changed since it was read, 'duplicate' means it's already saved. Rules check passed 13 of 13 (`supabase/tests/safe-saves-rules.sql`).
+- Two coaching bugs fixed: a time trial logged today put a second session on today, and a hard run swapped for an easy one kept the hard pace.
+- Not queued offline: editing or deleting a workout that already synced, settings, meals, and runs typed in by hand. They say so and can be tried again. GPS runs stay on the phone until saved.
+- Checked in a browser with the connection cut. **Not yet tried on a phone in airplane mode.**
+
+**December 26: the route maker is on.** `GEOAPIFY_API_KEY` works. Six live requests in five cities and mid-ocean took 2 to 8 seconds, came within 12% of the distance asked, and loops ended where they began. Never run by a person.
+
 **December 26, keys:**
 - `APNS_KEY` and `APNS_KEY_ID` are Vercel secrets (Production). Apple accepts the key. No iPhone has registered yet (`iron_push_devices` is empty), so no alert has ever been delivered.
 - **AI works in production (confirmed December 26).** Tested live: Coach answers, web search with sources, meals from text and photo, running plan personalization (two plans, both passed the guardrails, about 18 s) and the Coach's move-a-run proposal. The key must be created inside an Anthropic workspace. **Vercel only picks up a changed key after a redeploy.**
 - The Coach's reply cap was 1,500 tokens including the model's thinking, which could cut answers off. Now 6,000 at low effort. A full 4 day plan came back complete.
-- Live AI check: account `fftest-aicheck`, made December 26 for testing the real endpoints. Still needed to test the route maker, then delete it.
+- Live check: account `fftest-aicheck`, made December 26 by Claude for testing the real endpoints. Use it to test Delete Account, which removes it.
 
-**Next:** AI routes (needs an OpenRouteService key), Apple Watch (on hold, no watch), plus the launch list in `docs/MASTER-CONTEXT.md` section 6.
+**Next:** Delete Account and the privacy policy, Apple Watch (on hold, no watch), plus the launch list in `docs/MASTER-CONTEXT.md` section 6.
 
 **Last session (December 24):** full audit, the Pro plan added (`docs/PRO-PLAN.md`), and AI usage limits built. The `iron_ai_usage` migration is live in Supabase. The code was pushed the same day.
 
@@ -110,7 +123,7 @@ Read this after `CLAUDE.md`, `docs/MASTER-CONTEXT.md` and `docs/AUDIT.md`. The m
 | Website redesign | **Paused.** Waiting on photo picks and copy direction |
 | Split the rest of `App.jsx` | Partly done. Still 3,429 lines |
 
-Tests: `npm test` runs Vitest, 337 tests, all passing. Streaks, records and the share summary are still untested because they live in `App.jsx`.
+Tests: `npm test` runs Vitest, 349 tests, all passing. Streaks, records and the share summary are still untested because they live in `App.jsx`.
 
 ---
 
@@ -120,10 +133,9 @@ These need him. Don't act on the account items without his answer.
 
 1. **Anthropic spend limit.** Set a monthly limit in the Console.
 2. **TestFlight:** add himself as an internal tester, install, and test.
-3. **Geoapify key.** `GEOAPIFY_API_KEY` in Vercel, then redeploy and test routes.
-4. **Stuck June account.** One user created 2026-06-10 was never email-confirmed, so they can't sign in. Confirm it?
-5. **Test account `fftestrun710176`.** Delete it, or keep it for product screenshots?
-6. **Website photo picks and copy direction.** See section 7.
+3. **Stuck June account.** One user created 2026-06-10 was never email-confirmed, so they can't sign in. Confirm it?
+4. **Test account `fftestrun710176`.** Delete it, or keep it for product screenshots?
+5. **Website photo picks and copy direction.** See section 7.
 
 **Decided by default (Gibson can change any of these):** fix the audit in its suggested order. Tapping the check on a blank set still fills in the goal, but the number must be obvious and easy to change. The timer stays free, no ads at launch, $59.99 a year.
 

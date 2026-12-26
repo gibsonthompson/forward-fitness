@@ -29,16 +29,16 @@ The foundation is good. The running engine is careful and well tested, every `ir
 | 3 | Any user can force a friendship and read someone's posts | Confirmed in code | Small |
 | 4 | AI endpoints had no limits and could be run up on purpose | **Built** | Medium |
 | 5 | People can be locked out of their account for good | Confirmed in code | Medium |
-| 6 | Opening the app offline shows an empty app and never recovers | Reproduced | Medium |
+| 6 | Opening the app offline shows an empty app and never recovers | **Fixed** (build 17) | Medium |
 | 7 | One person's data stays on the phone for the next person | Reproduced | Small |
-| 8 | Only the last 200 workouts load | Confirmed in code | Medium |
+| 8 | Only the last 200 workouts load | **Fixed** (build 17) | Medium |
 | 9 | The iPhone build will ship with broken pieces | Partly reproduced | Medium |
 | 10 | App Store requirements are missing | Confirmed in code | Large |
-| 11 | A dropped connection can wipe or duplicate running data | Confirmed in code | Medium |
+| 11 | A dropped connection can wipe or duplicate running data | **Fixed** (build 17) | Medium |
 | 12 | Coach replies can be cut off or blank, and Stop doesn't stop the bill | Confirmed in code | Medium |
 | 13 | The progression engine had no tests | **Mostly fixed** | Medium |
 | 14 | No crash or error reporting | Confirmed | Small |
-| 15 | Settings from two devices overwrite each other | Confirmed in code | Medium |
+| 15 | Settings from two devices overwrite each other | **Fixed** (build 17) | Medium |
 | 16 | Streaks and perfect weeks are judged unfairly | Confirmed in code | Medium |
 | 17 | The website promises things the app doesn't do | Confirmed | Small |
 | 18 | Bodyweight lifts get no goal, record or history | Confirmed in code | Medium |
@@ -465,7 +465,7 @@ Each round is one or more separate commits.
 1. **Trust the workout: done December 24.** Findings 1 and 2, with the matching tests from 13.
 2. **Close the holes:** findings 3 and 7, plus the username message from 5. Finding 4 is built.
 3. **Ready for iPhone:** finding 9, then the first TestFlight build.
-4. **Never lose anything:** findings 6, 8, 11 and 15.
+4. **Never lose anything: done December 26.** Findings 6, 8, 11 and 15.
 5. **First impression:** finding 17, then 16 and 18.
 6. **Before public launch:** recovery email from 5, all of 10, then 12 and 14.
 7. **Pro:** section 7, after GPS, AI routes and the weekly coach report work.
