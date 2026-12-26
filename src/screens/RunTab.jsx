@@ -7,6 +7,8 @@ import {
   assessGoal, predictRace, trainingPaces, formatClock, formatPace, KM_PER_MI, weeklyLoads, QUALITY_TYPES,
   addDays, daysBetween, weekdayIndex, parseDate, daysSinceLastRun, MARATHON_M, HALF_M, racePace,
 } from "../lib/running";
+import ShareStudio, { postPhoto } from "./ShareStudio";
+import { decodePolyline, safeRoute } from "../lib/shareWidget";
 import LiveRun, { loadRunDraft, clearRunDraft } from "./LiveRun";
 import { defaultUnits } from "../lib/dates";
 import { loadRunning, createGoalAndPlan, logRun, deleteRun, endGoal, adjustAfterGap, vdotFromAssessment, todayStr, planningLevel, personalizePlan } from "../services/running";
@@ -143,7 +145,7 @@ export default function RunTab(props) {
     <>
       {live && <LiveRun userId={props.userId} units={units} session={liveSession} sessionText={liveSession ? TYPE_LABEL[liveSession.type] + (liveSession.distance_m ? ", " + dist(Number(liveSession.distance_m), units) : "") + ". " + sessionSummary(liveSession, units) : ""} onClose={() => setLive(false)} onFinish={(rec, s) => { setRecorded(rec); setLive(false); setLogFor(s); }} />}
       {logFor !== undefined && <LogRunSheet session={logFor} recorded={recorded} sessions={state.sessions} units={units} today={todayStr()} onClose={() => { setLogFor(undefined); setRecorded(null); }} onSave={saveRun} />}
-      {result && <ResultSheet result={result} onPost={props.onPost} onClose={() => setResult(null)} />}
+      {result && <ResultSheet result={result} onPost={props.onPost} flash={props.flash} handle={props.handle} onClose={() => setResult(null)} />}
       {setupView}
     </>
   );
@@ -153,7 +155,7 @@ export default function RunTab(props) {
       <div>
         {startCard}
         <RunEmpty onStart={() => setSetup(true)} runs={state.runs} />
-        {state.runs.length > 0 && <RecentRuns runs={state.runs} units={units} onDelete={removeRun} />}
+        {state.runs.length > 0 && <RecentRuns runs={state.runs} units={units} onDelete={removeRun} flash={props.flash} handle={props.handle} />}
         {sheets}
       </div>
     );
@@ -220,7 +222,7 @@ export default function RunTab(props) {
       <WeekCard sessions={sessions} runs={runs} today={today} units={units} planStart={planStart} goalDate={goal.goal_date} onOpen={setOpenSession} onShowPlan={() => setShowPlan(true)} />
       <PacesCard paces={paces} units={units} vdot={vdot} goalM={goalM} />
       <TrendsCard estimates={estimates} runs={runs} units={units} />
-      <RecentRuns runs={runs} units={units} onDelete={removeRun} />
+      <RecentRuns runs={runs} units={units} onDelete={removeRun} flash={props.flash} handle={props.handle} />
       <ChangesCard changes={changes} />
       <Grid>
         <button onClick={() => setSetup(true)} style={ghostBtn}>Change Goal</button>
@@ -481,6 +483,8 @@ function TrendsCard(props) {
 function RecentRuns(props) {
   const { runs, units } = props;
   const [all, setAll] = useState(false);
+  const [sharing, setSharing] = useState(null);
+  const shareData = useMemo(() => (sharing ? runShare(sharing, "Run", units, props.handle) : null), [sharing]);
   if (!runs.length) return null;
   const list = all ? runs.slice(0, 40) : runs.slice(0, 5);
   return (
@@ -494,10 +498,12 @@ function RecentRuns(props) {
               <div style={{ fontSize: 15, fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>{dist(Number(r.distance_m), units)} <span style={{ color: FAINT, fontWeight: 600 }}>in {formatClock(Number(r.duration_s))}</span></div>
               <div style={{ fontSize: 12.5, color: FAINT, marginTop: 1 }}>{prettyDate(r.date, true)} · {paceStr(pace, units)}{r.rpe != null ? " · Effort " + Number(r.rpe) : ""}{r.pain && r.pain !== "none" ? " · Pain noted" : ""}</div>
             </div>
+            <button onClick={() => setSharing(r)} aria-label="Share run" style={{ background: "none", border: "none", color: ACCENT, padding: 8, minHeight: 40, minWidth: 40 }}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 15V3M8 7l4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" /></svg></button>
             <button onClick={() => props.onDelete(r)} aria-label="Delete run" style={{ background: "none", border: "none", color: "#d1d5db", fontSize: 18, padding: 8, minHeight: 40 }}>✕</button>
           </div>
         );
       })}
+      {sharing && <ShareStudio data={shareData} name={"forwardfit-run-" + sharing.date} text="Run done." flash={props.flash} onClose={() => setSharing(null)} />}
       {runs.length > 5 && <button onClick={() => setAll(!all)} style={{ width: "100%", background: "none", border: "none", color: ACCENT, fontSize: 14, fontWeight: 700, padding: "12px 0 2px" }}>{all ? "Show Less" : "Show All Runs"}</button>}
     </div>
   );
@@ -674,6 +680,17 @@ function LogRunSheet(props) {
   );
 }
 
+/** A saved run for the photo editor. */
+function runShare(r, name, units, handle) {
+  const m = Number(r.distance_m), s = Number(r.duration_s);
+  const v = (units === "mi" ? m / 1000 / KM_PER_MI : m / 1000).toFixed(2);
+  return {
+    title: name, sub: prettyDate(r.date, true), handle, lines: [], record: null,
+    stats: [{ v, l: units === "mi" ? "Miles" : "Km" }, { v: formatClock(s), l: "Time" }, { v: paceStr(s / (m / 1000), units).split(" ")[0], l: units === "mi" ? "Per Mile" : "Per Km" }],
+    route: r.route ? safeRoute(decodePolyline(r.route)) : null,
+  };
+}
+
 // ─── After logging ───
 function ResultSheet(props) {
   const r = props.result;
@@ -683,9 +700,13 @@ function ResultSheet(props) {
   const [caption, setCaption] = useState("");
   const [posted, setPosted] = useState(r.posted);
   const [posting, setPosting] = useState(false);
+  const [photo, setPhoto] = useState(null);
+  const [studio, setStudio] = useState(false);
+  const shareData = useMemo(() => runShare(r.run, r.post.name, r.units, props.handle), [r, props.handle]);
   async function post() {
     setPosting(true);
-    if (await props.onPost(r.post, caption, r.run.id, "run")) setPosted(true);
+    try { if (await props.onPost(r.post, caption, r.run.id, "run", photo ? await postPhoto(photo.image, photo.pan) : null)) setPosted(true); }
+    catch (e) { props.flash("Couldn't post. Try again.", "err"); }
     setPosting(false);
   }
   return (
@@ -702,9 +723,17 @@ function ResultSheet(props) {
       </Grid>
       {r.newVdot && <div style={{ marginTop: 14, background: "#f0fdf4", color: "#15803d", borderRadius: 14, padding: "14px 16px", fontSize: 15, fontWeight: 700 }}>New fitness: {r.newVdot.toFixed(1)}. Your paces are updated.</div>}
       <div style={{ marginTop: 16 }}>
+        <button onClick={() => setStudio(true)} style={Object.assign({}, ghostBtn, { background: "#f0f5ff", color: ACCENT, borderColor: "#dbe9fd", marginBottom: 8 })}>Put It on a Photo</button>
+        {studio && <ShareStudio data={shareData} photo={photo} name={"forwardfit-run-" + r.post.date} text={r.post.name + " done."} flash={props.flash} onClose={(p) => { setPhoto(p); setStudio(false); }} />}
+        {photo && !posted && (
+          <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
+            <span style={{ flex: 1, fontSize: 14, fontWeight: 700, color: "#16a34a" }}>Photo Added to Your Post</span>
+            <button onClick={() => setPhoto(null)} style={{ background: "none", border: "none", color: "#6b7280", fontSize: 14, fontWeight: 700, minHeight: 40 }}>Remove</button>
+          </div>
+        )}
         {!posted && <input value={caption} onChange={(e) => setCaption(e.target.value.slice(0, 500))} placeholder="Add a caption (optional)" aria-label="Caption" style={Object.assign({}, fieldStyle, { padding: "12px 14px", marginBottom: 8 })} />}
         <button onClick={post} disabled={posted || posting} style={Object.assign({}, ghostBtn, posted ? { background: "#f0fdf4", color: "#16a34a", borderColor: "#bbf7d0" } : { background: INK, color: "#fff" })}>{posted ? "Posted to Friends" : posting ? "Posting..." : "Post to Friends"}</button>
-        {!posted && <p style={{ fontSize: 12.5, color: FAINT, margin: "8px 2px 0", lineHeight: 1.4 }}>Friends see your distance, time and pace. Your route is never shared.</p>}
+        {!posted && <p style={{ fontSize: 12.5, color: FAINT, margin: "8px 2px 0", lineHeight: 1.4 }}>Friends see distance, time and pace, not your route.</p>}
       </div>
       {r.hasPlan && <div style={{ marginTop: 18 }}>
         <div style={Object.assign({}, labelStyle, { marginBottom: 6 })}>From Your Coach</div>

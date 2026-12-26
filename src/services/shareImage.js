@@ -27,7 +27,7 @@ async function nativeSheet(blob, name, text) {
 /** Returns "shared" (a sheet was shown) or "downloaded". */
 export async function shareImage(blob, name, text) {
   if (Capacitor.isNativePlatform()) { await nativeSheet(blob, name, text); return "shared"; }
-  const file = new File([blob], name, { type: "image/png" });
+  const file = new File([blob], name, { type: blob.type || "image/png" });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
     try { await navigator.share({ files: [file], title: "ForwardFit", text }); } catch (e) { /* closed */ }
     return "shared";

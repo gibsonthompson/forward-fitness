@@ -7,6 +7,7 @@ import { cleanUsername } from "../lib/username";
 import { noteText } from "../lib/noteText";
 import { inviteUrl } from "../lib/invite";
 import { askForAlerts, connectAlerts } from "./alerts";
+import { photoLinks, removePostPhoto, uploadPostPhoto } from "./postPhotos";
 import { shareLink } from "./shareLink";
 
 const PREF_KEYS = ["friend_workouts", "friend_runs", "likes", "comments", "friend_requests"];
@@ -133,19 +134,19 @@ export function useSocial({ userId: USER_ID, login, flash, profile, updateProfil
     ]);
     const likes = l.error ? [] : l.data || [];
     const comments = c.error ? [] : c.data || [];
-    const people = await fetchPeople(rows.concat(likes, comments).map((x) => x.user_id));
+    const [people, photos] = await Promise.all([fetchPeople(rows.concat(likes, comments).map((x) => x.user_id)), photoLinks(rows.map((p) => p.photo).filter(Boolean)).catch(() => ({}))]);
     const name = (id) => (id === USER_ID ? "you" : people[id] ? "@" + people[id].username : "a friend");
     return rows.map((p) => {
       const pl = likes.filter((x) => x.post_id === p.id);
       return Object.assign({}, p, {
-        author: people[p.user_id] || { username: "lifter" }, mine: p.user_id === USER_ID,
+        author: people[p.user_id] || { username: "lifter" }, mine: p.user_id === USER_ID, photoUrl: p.photo ? photos[p.photo] || null : null,
         likeCount: pl.length, liked: pl.some((x) => x.user_id === USER_ID), likers: pl.map((x) => name(x.user_id)),
         comments: comments.filter((x) => x.post_id === p.id).map((x) => Object.assign({}, x, { author: people[x.user_id] || { username: "lifter" }, mine: x.user_id === USER_ID })),
       });
     });
   }
 
-  const POST_COLS = "id,user_id,workout_id,run_id,kind,summary,caption,created_at";
+  const POST_COLS = "id,user_id,workout_id,run_id,kind,summary,caption,photo,created_at";
   const PAGE = 20;
   const feedSize = useRef(PAGE);
   const feedCall = useRef(0);
@@ -178,11 +179,17 @@ export function useSocial({ userId: USER_ID, login, flash, profile, updateProfil
     setFeed((f) => Object.assign({}, f, { posts: f.posts.map((p) => (p.id === id ? fn(p) : p)) }));
   }
 
-  /** kind is "workout" or "run". refId is the saved workout or run. */
-  async function createPost(summary, caption, refId, kind) {
+  /** kind is "workout" or "run". refId is the saved workout or run. photoBlob is optional. */
+  async function createPost(summary, caption, refId, kind, photoBlob) {
     const isRun = kind === "run";
-    const r = await supabase.from("iron_posts").insert({ user_id: USER_ID, kind: isRun ? "run" : "workout", workout_id: isRun ? null : refId || null, run_id: isRun ? refId || null : null, summary, caption: (caption || "").trim() || null });
-    if (r.error) { flash("Could not post: " + r.error.message, "err"); return false; }
+    let photo = null;
+    if (photoBlob) {
+      try { photo = await uploadPostPhoto(USER_ID, photoBlob); }
+      catch (e) { console.warn("photo", e); flash("Your photo didn't upload. Check your connection and try again.", "err"); return false; }
+    }
+    const r = await supabase.from("iron_posts").insert({ user_id: USER_ID, kind: isRun ? "run" : "workout", workout_id: isRun ? null : refId || null, run_id: isRun ? refId || null : null, summary, caption: (caption || "").trim() || null, photo });
+    if (r.error) {
+      if (photo) removePostPhoto(photo); flash("Could not post: " + r.error.message, "err"); return false; }
     flash(socialRef.current.friends.length ? "Posted to your friends" : "Posted. Add friends so they can see it.");
     loadFeed();
     return true;
@@ -220,6 +227,7 @@ export function useSocial({ userId: USER_ID, login, flash, profile, updateProfil
     if (!yes) return false;
     const r = await supabase.from("iron_posts").delete().eq("id", post.id);
     if (r.error) { flash("Could not delete", "err"); return false; }
+    if (post.photo) removePostPhoto(post.photo);
     setFeed((f) => Object.assign({}, f, { posts: f.posts.filter((p) => p.id !== post.id) }));
     return true;
   }

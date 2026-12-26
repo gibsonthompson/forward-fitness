@@ -119,6 +119,7 @@ function PostCard(props) {
         {meta && <div style={{ fontSize: 12.5, color: "#6b7280", marginTop: 3 }}>{meta}</div>}
         {post.caption && <p style={{ fontSize: 14.5, color: "#1a2332", lineHeight: 1.45, margin: "10px 0 0", whiteSpace: "pre-wrap" }}>{post.caption}</p>}
       </div>
+      {post.photoUrl && <img src={post.photoUrl} alt={"Photo from " + (post.mine ? "your" : "@" + a.username + "'s") + (isRun ? " run" : " workout")} loading="lazy" onError={(e) => { e.currentTarget.style.display = "none"; }} style={{ display: "block", width: "100%", aspectRatio: "4 / 5", objectFit: "cover", background: "#eef2f7", marginTop: 12 }} />}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(" + tiles.length + ",1fr)", gap: 8, padding: "12px 16px 0" }}>
         {tiles.map((x, i) => (
           <div key={i} style={{ background: "#f7f9fc", borderRadius: 12, padding: "9px 6px", textAlign: "center" }}>

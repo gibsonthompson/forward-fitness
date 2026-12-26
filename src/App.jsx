@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { supabase } from "./supabaseClient";
 import { shadowSm, shadowPrimary, BORDER, cardStyle, inputStyle, fieldStyle, labelStyle, colStyle, closeBtn, overlay, sheet, sheetHead, xBtn, primaryBtn } from "./ui/theme";
 import { appConfirm, useNoZoom, useScrollLock, ConfirmHost } from "./ui/confirm";
@@ -12,6 +12,7 @@ import { Sheet, Spinner, ghostBtn } from "./ui/form";
 import { useSocial } from "./services/useSocial";
 import { foodCoachContext } from "./services/food";
 import { takeInvite } from "./lib/invite";
+import ShareStudio, { postPhoto } from "./screens/ShareStudio";
 import { HAS_ALERTS, alertStatus, askForAlerts, disconnectAlerts, setRestAlert } from "./services/alerts";
 import { Avatar, FriendsSheet, PostSheet, NotificationSettings, NotificationsSheet } from "./screens/Social";
 import Onboarding from "./screens/Onboarding";
@@ -834,7 +835,7 @@ function Main(props) {
       <div style={{ padding: "16px 20px" }}>
         {tab === "home" && <HomeTab profile={profile} workouts={workouts} splits={currentSplits} weekSchedule={profile.weekSchedule || []} draft={draftSummary(USER_ID, currentSplits)} runDraft={loadRunDraft(USER_ID)} capture={capture} version={foodVersion} social={social} go={go} onGoals={dbOk ? () => setSetup("edit") : null} />}
         {tab === "workout" && <WorkoutTab intent={intent} onIntentDone={() => setIntent(null)} onTimer={() => go("timer")} onAddSplit={addSplit} onUpdateSplit={updateSplit} onApplyPlan={applyPlan} userId={USER_ID} workouts={workouts} onSave={saveWorkout} onUpdate={updateWorkout} onDelete={deleteWorkout} flash={flash} startRest={startRest} stopRest={stopRest} restSeconds={profile.restSeconds} onCreateExercise={addCustomExercise} splits={currentSplits} weekSchedule={profile.weekSchedule || []} onSaveSchedule={saveSchedule} onSyncSplit={syncSplitFromWorkout} profile={profile} onSaveProfile={updateProfile} onPost={social.createPost} />}
-        {tab === "run" && <RunTab userId={USER_ID} flash={flash} intent={intent} onIntentDone={() => setIntent(null)} onPost={social.createPost} autoPost={!!profile.autoPost} />}
+        {tab === "run" && <RunTab userId={USER_ID} flash={flash} intent={intent} onIntentDone={() => setIntent(null)} onPost={social.createPost} autoPost={!!profile.autoPost} handle={(social.state.me && social.state.me.username) || profile.username} />}
         {tab === "food" && <FoodTab profile={profile} capture={capture} version={foodVersion} flash={flash} onSaveProfile={updateProfile} onGoals={() => setSetup("edit")} />}
         {tab === "timer" && <StopwatchTab userId={USER_ID} flash={flash} />}
         {tab === "progress" && <ProgressTab workouts={workouts} weekSchedule={profile.weekSchedule || []} />}
@@ -1107,6 +1108,14 @@ function WorkoutTab(props) {
     setShareData(summary);
   }
 
+  /** Share one from the log. It compares with the workouts before it, like it did on the day. */
+  function sharePast(w) {
+    const i = workouts.findIndex((x) => x.id === w.id);
+    const before = i < 0 ? [] : workouts.slice(0, i);
+    const s = buildShareSummary(w, before, splits, null, null);
+    setShareData(Object.assign(s, { prs: prsInWorkout(w, before), workoutId: w.id, past: true }));
+  }
+
   async function discardWorkout() {
     const touched = workout.exercises.some((ex) => ex.sets.some((s) => (Number(s.reps) || 0) > 0 || (Number(s.weight) || 0) > 0 || s.done));
     if (touched) {
@@ -1278,7 +1287,7 @@ function WorkoutTab(props) {
       {picker && <Picker inWorkoutIds={inWorkoutIds} onSelect={addExercise} onCreate={onCreateExercise} onClose={() => { setPicker(false); if (workout.exercises.length === 0) setActiveSplitId(null); }} />}
       {choosing && <ChooseWorkout splits={splits} schedule={weekSchedule} groups={splitGroups} onPick={(x) => { setChoosing(false); loadSplit(x); }} onEmpty={() => { setChoosing(false); setActiveSplitId(null); setPicker(true); }} onAddSplit={props.onAddSplit} onUpdateSplit={props.onUpdateSplit} onApplyPlan={props.onApplyPlan} onCreateExercise={onCreateExercise} onClose={() => setChoosing(false)} />}
       {plates !== null && <PlateModal weight={plates} onClose={() => setPlates(null)} />}
-      {editing && <EditWorkoutModal workout={editing} onSave={onUpdate} onDelete={onDelete} onCreateExercise={onCreateExercise} onClose={() => setEditing(null)} />}
+      {editing && <EditWorkoutModal workout={editing} onSave={onUpdate} onDelete={onDelete} onCreateExercise={onCreateExercise} onShare={(w) => { setEditing(null); sharePast(w); }} onClose={() => setEditing(null)} />}
       {shareData && <WorkoutShareModal data={shareData} profile={props.profile || {}} onSaveProfile={props.onSaveProfile} onPost={props.onPost} flash={flash} onClose={() => setShareData(null)} />}
     </div>
   );
@@ -1886,6 +1895,7 @@ function EditWorkoutModal(props) {
         </div>
         <div style={{ display: "flex", gap: 8, paddingTop: 12 }}>
           <button onClick={del} style={{ background: "#fef2f2", color: "#dc2626", border: "1px solid #fecaca", borderRadius: 12, padding: "14px 18px", fontSize: 14, fontWeight: 700, minHeight: 48 }}>Delete</button>
+          {props.onShare && <button onClick={() => props.onShare(w)} style={{ background: "#f0f5ff", color: "#1a73e8", border: "1px solid #dbe9fd", borderRadius: 12, padding: "14px 18px", fontSize: 14, fontWeight: 700, minHeight: 48 }}>Share</button>}
           <button onClick={save} disabled={saving} style={{ flex: 1, background: "#1a73e8", color: "#fff", border: "none", borderRadius: 12, padding: "14px", fontSize: 15, fontWeight: 700, minHeight: 48, opacity: saving ? 0.8 : 1 }}>{saving ? "Saving..." : "Save Changes"}</button>
         </div>
       </div>
@@ -2773,6 +2783,8 @@ function WorkoutShareModal(props) {
   const [caption, setCaption] = useState("");
   const [posting, setPosting] = useState(false);
   const [posted, setPosted] = useState(false);
+  const [photo, setPhoto] = useState(null); // { image, pan } from the photo editor
+  const [studio, setStudio] = useState(false);
   const durText = fmtDur(data.durationSec);
   const pctText = data.pct != null && data.pct > 0 ? "+" + data.pct + "%" : (data.pct != null ? data.pct + "%" : null);
 
@@ -2848,7 +2860,7 @@ function WorkoutShareModal(props) {
         const logo = imgs[0], avatar = imgs[1];
         const ls = 60;
         if (logo) { ctx.save(); rrect(PAD, 76, ls, ls, 15); ctx.clip(); ctx.drawImage(logo, PAD, 76, ls, ls); ctx.restore(); }
-        text("FORWARD FITNESS", PAD + (logo ? ls + 22 : 0), 120, 34, "800", "#fff", "left");
+        text("ForwardFit", PAD + (logo ? ls + 22 : 0), 120, 34, "800", "#fff", "left");
         const avY = 192, av = 88;
         if (avatar) { ctx.save(); ctx.beginPath(); ctx.arc(PAD + av / 2, avY + av / 2, av / 2, 0, Math.PI * 2); ctx.clip(); ctx.drawImage(avatar, PAD, avY, av, av); ctx.restore(); }
         text(profile.username ? "@" + profile.username : "ForwardFit", PAD + (avatar ? av + 22 : 0), avY + av / 2 + 14, 40, "700", "#fff", "left");
@@ -2879,7 +2891,7 @@ function WorkoutShareModal(props) {
     });
   }
   function toBlob(canvas) { return new Promise((res) => canvas.toBlob(res, "image/png")); }
-  const fileName = "forward-fitness-" + data.date + ".png";
+  const fileName = "forwardfit-" + data.date + ".png";
 
   async function share() {
     if (working) return; setWorking(true);
@@ -2908,7 +2920,9 @@ function WorkoutShareModal(props) {
       topLifts: cfg.topSets ? (data.topLifts || []).map((l) => ({ name: l.name, sets: l.sets, weight: cfg.weights ? l.weight : 0, reps: cfg.weights ? l.reps : 0 })) : [],
       prs: (data.prs || []).map((x) => ({ name: x.name, weight: cfg.weights ? x.weight : 0, reps: cfg.weights ? x.reps : 0 })),
     };
-    const ok = await props.onPost(summary, caption, data.workoutId);
+    let ok = false;
+    try { ok = await props.onPost(summary, caption, data.workoutId, "workout", photo ? await postPhoto(photo.image, photo.pan) : null); }
+    catch (e) { props.flash("Couldn't post. Try again.", "err"); }
     setPosting(false);
     if (ok) setPosted(true);
   }
@@ -2916,10 +2930,25 @@ function WorkoutShareModal(props) {
   // "Post Automatically" is on: share it once, with the same details they chose last time.
   const autoPosted = useRef(false);
   useEffect(() => {
-    if (!profile.autoPost || autoPosted.current) return;
+    if (!profile.autoPost || autoPosted.current || data.past) return;
     autoPosted.current = true;
     postToFriends();
   }, []);
+
+  // What the photo editor can show, following the same choices as the card.
+  const studioData = useMemo(() => {
+    const rec = (data.prs || []).find((x) => cfg.weights && x.weight);
+    const stats = [];
+    if (cfg.volume && data.vol > 0) stats.push({ v: data.vol.toLocaleString(), l: "Pounds" });
+    stats.push({ v: String(data.sets), l: data.sets === 1 ? "Set" : "Sets" });
+    if (cfg.duration && durText) stats.push({ v: durText, l: "Time" });
+    else if (cfg.volume && pctText) stats.push({ v: pctText, l: "vs Last Time" });
+    return {
+      title: data.name, sub: prettyDate(data.date) + (cfg.location && locationText ? "  ·  " + locationText : ""), handle: profile.username, stats,
+      lines: cfg.topSets ? (data.topLifts || []).map((l) => ({ l: l.name, r: cfg.weights && l.weight ? l.weight + " × " + l.reps : l.sets + (l.sets === 1 ? " set" : " sets") })) : [],
+      record: rec ? { v: rec.weight + " lb × " + rec.reps, l: rec.name } : null, route: null,
+    };
+  }, [cfg, locationText, data]);
 
   const toggles = [
     { key: "duration", label: "Duration", disabled: !durText },
@@ -2933,14 +2962,14 @@ function WorkoutShareModal(props) {
     <div style={overlay}>
       <div style={Object.assign({}, sheet, { maxWidth: 400 })}>
         <div style={{ textAlign: "center", marginBottom: 8 }}>
-          <div style={{ fontSize: 22, fontWeight: 800 }}>Workout Complete</div>
+          <div style={{ fontSize: 22, fontWeight: 800 }}>{data.past ? "Share Workout" : "Workout Complete"}</div>
           <div style={{ fontSize: 13, color: "#9ca3af", marginTop: 2 }}>Choose what to show, then share it.</div>
         </div>
         <div style={{ flex: 1, overflowY: "auto", padding: "6px 2px" }}>
           <div style={{ borderRadius: 20, padding: 22, color: "#fff", background: "linear-gradient(135deg,#1a73e8,#0c3aa0)", boxShadow: shadowPrimary }}>
             <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
               <img src={import.meta.env.BASE_URL + "icons/icon-192.png"} alt="" style={{ width: 26, height: 26, borderRadius: 7, flexShrink: 0 }} />
-              <div style={{ fontSize: 12, fontWeight: 800, letterSpacing: ".08em", opacity: 0.9 }}>FORWARD FITNESS</div>
+              <div style={{ fontSize: 12, fontWeight: 800, opacity: 0.9 }}>ForwardFit</div>
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 12 }}>
               {profile.avatar && <img src={profile.avatar} alt="" style={{ width: 34, height: 34, borderRadius: "50%", objectFit: "cover" }} />}
@@ -3013,8 +3042,19 @@ function WorkoutShareModal(props) {
           )}
         </div>
 
+        <button onClick={() => setStudio(true)} style={{ width: "100%", marginTop: 12, background: "#f0f5ff", color: "#1a73e8", border: "1px solid #dbe9fd", borderRadius: 12, minHeight: 50, fontSize: 15, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, flexShrink: 0 }}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" /><circle cx="12" cy="13" r="4" /></svg>
+          Put It on a Photo
+        </button>
+        {studio && <ShareStudio data={studioData} photo={photo} name={fileName.replace(".png", "")} text={data.name + " done."} flash={props.flash} onClose={(p) => { setPhoto(p); setStudio(false); }} />}
         {props.onPost && (
-          <div style={{ marginTop: 12 }}>
+          <div style={{ marginTop: 8 }}>
+            {photo && !posted && (
+              <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
+                <span style={{ flex: 1, fontSize: 14, fontWeight: 700, color: "#16a34a" }}>Photo Added to Your Post</span>
+                <button onClick={() => setPhoto(null)} style={{ background: "none", border: "none", color: "#6b7280", fontSize: 14, fontWeight: 700, minHeight: 40 }}>Remove</button>
+              </div>
+            )}
             {!posted && <input value={caption} onChange={(e) => setCaption(e.target.value.slice(0, 500))} placeholder="Add a caption for your friends (optional)" style={Object.assign({}, fieldStyle, { padding: "12px 14px", marginBottom: 8 })} />}
             <button onClick={postToFriends} disabled={posting || posted} style={{ width: "100%", background: posted ? "#f0fdf4" : "#1a2332", color: posted ? "#16a34a" : "#fff", border: posted ? "1px solid #bbf7d0" : "none", borderRadius: 12, padding: "14px", fontSize: 15, fontWeight: 700, minHeight: 52, display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
               {posted
