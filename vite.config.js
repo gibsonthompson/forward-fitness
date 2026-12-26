@@ -34,5 +34,7 @@ export default defineConfig({
   build: {
     outDir,
     emptyOutDir: true,
+    // The map worker is copied as is. Servers and the iPhone app only run it for sure when it ends in .js.
+    rollupOptions: { output: { assetFileNames: (a) => ((a.names && a.names[0]) || a.name || "").endsWith(".mjs") ? "assets/[name]-[hash].js" : "assets/[name]-[hash][extname]" } },
   },
 })
