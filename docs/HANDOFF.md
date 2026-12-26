@@ -51,6 +51,14 @@ Read this after `CLAUDE.md`, `docs/MASTER-CONTEXT.md` and `docs/AUDIT.md`. The m
 - Sheets opened from a profile rely on the order in `Main`: FriendProfile, then ReportSheet, last.
 - **Checked only with a fake database in a browser. Never used by two real people.**
 
+**December 26 (build 10): the whole workout from the lock screen.** From Gibson's test on his iPhone.
+- Light card: weight and reps with minus and plus, Set Done, Skip Rest, Do Later (puts an exercise at the end), then Finish Workout. Kept under Apple's 160 points.
+- It says when the weight changes: "Add 10 lb" during the rest, or "Next Set 155 lb" one set early. Rules in `WorkoutCard.swift`.
+- Changes wait on the phone as `taps`, `edits` and `finishedAt` until the page takes them. A workout finished there is **saved when the app is next opened**, never by the sleeping page, so it can't save twice.
+- The "Rest Is Over" alert names the next set and has its own Set Done button (`RestAlert` in `LiveCardPlugin.swift`).
+- **Unproven: buttons without Face ID.** Gibson was asked to unlock when he tapped Skip Rest. The intents now say `.alwaysAllowed`, but Apple's docs contradict themselves and other developers report both results. The alert's button is the backup that Apple documents as working while locked.
+- Apps can't change how long the lock screen stays lit.
+
 **Next:** AI routes (needs an OpenRouteService key), Apple Watch (on hold, no watch), plus the launch list in `docs/MASTER-CONTEXT.md` section 6.
 
 **Last session (December 24):** full audit, the Pro plan added (`docs/PRO-PLAN.md`), and AI usage limits built. The `iron_ai_usage` migration is live in Supabase. The code was pushed the same day.
@@ -72,7 +80,7 @@ Read this after `CLAUDE.md`, `docs/MASTER-CONTEXT.md` and `docs/AUDIT.md`. The m
 | Website redesign | **Paused.** Waiting on photo picks and copy direction |
 | Split the rest of `App.jsx` | Partly done. Still 3,429 lines |
 
-Tests: `npm test` runs Vitest, 306 tests, all passing. Streaks, records and the share summary are still untested because they live in `App.jsx`.
+Tests: `npm test` runs Vitest, 309 tests, all passing. Streaks, records and the share summary are still untested because they live in `App.jsx`.
 
 ---
 

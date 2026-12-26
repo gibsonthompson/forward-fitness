@@ -63,7 +63,7 @@ Sharing and friends support those two. The destination is a premium iPhone app w
 | iOS project (`ios/` folder) | **Build 1 uploaded to TestFlight** December 25. Not yet tried on a device |
 | GPS run tracking | **Built, including with the phone locked** (build 3), with a street map, voice and elevation (build 6). Never tried on a real run |
 | AI running routes | **Not built.** New |
-| Live Activity (lock screen cards) | **Built December 25** (build 7), with Set Done and Skip Rest. Never seen on an iPhone |
+| Live Activity (lock screen cards) | **Built December 25** (build 7), seen on Gibson's iPhone. Build 10 is light and runs the whole workout from the lock screen |
 | Apple Health | **Built December 26** (build 8). Never tried on a phone |
 | Apple Watch | **Not built** |
 | AI usage limits | **Built.** All limits are in `server/aiLimits.js` |
