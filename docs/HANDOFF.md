@@ -17,7 +17,13 @@ Read this after `CLAUDE.md`, `docs/MASTER-CONTEXT.md` and `docs/AUDIT.md`. The m
 - **Invite links:** `https://forwardfitness.app/invite/<username>` (`site/invite.html`, `src/lib/invite.js`). After sign-in the app offers to send that person a friend request. The link opens the website, not the iPhone app. Opening the app directly needs Universal Links.
 - **Renamed:** App Store name is "ForwardFit: Train and Track", and the app says ForwardFit. The website still says Forward Fitness.
 
-**Next native round:** lock-screen alerts (Apple push key, push entitlement, a sender on the server).
+**December 25, fifth session (build 5):**
+- **Lock-screen alerts.** Rest timer: set on the phone (`src/services/alerts.js`). Friends: a new `iron_notifications` row calls `api/push.js` through `pg_net`, which claims it once and sends it through `server/apns.js`. **Friends' alerts do nothing until `APNS_KEY` (the .p8 text) and `APNS_KEY_ID` are in Vercel.** Never tried on a phone.
+- **Signing:** `ios/release/upload.sh` stamps `App.entitlements` onto the unsigned archive. Without that step the export silently drops the push permission.
+- **Photo sharing:** `src/screens/ShareStudio.jsx` and `src/lib/shareWidget.js`. Works for finished workouts, past ones (Edit Workout, Share) and runs. The Route look leaves out everything within 200 m of the start and finish.
+- **Photos on posts:** private bucket `iron-post-photos`, rules checked 5 of 5. Deleting an account must also delete that person's folder.
+
+**Next:** street map and elevation on runs, AI routes, Live Activity, Apple Health, Apple Watch, friend profiles and leaderboard, plus the launch list in `docs/MASTER-CONTEXT.md` section 6.
 
 **Last session (December 24):** full audit, the Pro plan added (`docs/PRO-PLAN.md`), and AI usage limits built. The `iron_ai_usage` migration is live in Supabase. The code was pushed the same day.
 

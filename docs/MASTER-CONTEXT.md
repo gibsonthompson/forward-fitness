@@ -58,7 +58,8 @@ Sharing and friends support those two. The destination is a premium iPhone app w
 | AI personalization of running plans | Built, **unproven in production** |
 | AI coach chat | Live on the web. The API now allows the native app, untested on a device |
 | Friends, feed, Props, comments, notifications | Built. Notifications are **inside the app only**. Report and block are **not built** and are needed before public launch |
-| Share card | Live, basic |
+| Share card, photo editor, photos on posts | Built December 25. Instagram Story button not built, needs a Meta app ID |
+| Lock-screen alerts | Built. Friends' alerts need the Apple push key in Vercel |
 | iOS project (`ios/` folder) | **Build 1 uploaded to TestFlight** December 25. Not yet tried on a device |
 | GPS run tracking | **Built, including with the phone locked** (build 3). Never tried on a real run |
 | AI running routes | **Not built.** New |

@@ -28,7 +28,8 @@ Current status, open decisions and next steps: @docs/HANDOFF.md (update it at th
 - **Build 3 (December 25)** records runs with the phone locked, using our own Swift recorder (`ios/App/App/RunLocationPlugin.swift`). Never tried on a real run.
 - **The App Store name is "ForwardFit: Train and Track"** (Gibson, December 25). The app itself says ForwardFit. The website, domain and repo still say Forward Fitness.
 - **Build 4 (December 25)** adds invite links, hides scroll bars and fixes the profile photo button.
-- **Next native round:** lock-screen alerts. They need an Apple push key and a sender on the server.
+- **Build 5 (December 25)** adds lock-screen alerts (rest timer on the phone, friends through Apple), the photo share editor and photos on posts. Friends' alerts need `APNS_KEY` and `APNS_KEY_ID` in Vercel first.
+- **Next native round:** Live Activity, then Apple Health and Apple Watch.
 - **The `ios/` folder exists** (Swift packages, iPhone only, portrait, 1.0.0 build 1). Run `npm run cap:sync` after every change to the app, before building in Xcode.
 - **The Mac is on macOS 27.3.1 with Xcode 27.3** in Applications. Don't run the iPhone simulator, it overloads this Mac.
 
@@ -238,7 +239,7 @@ Two standing goals that aren't bugs:
 
 - **Title Case** for headlines and titles. Never ALL CAPS, except the "ACTIVE WORKOUT" heading, which Gibson asked for.
 - **Never use the em-dash character** in copy or UI. Use commas, periods or parentheses.
-- **No typographic orphans.** Use `text-wrap: balance` on headings and `text-wrap: pretty` on body text.
+- **No typographic orphans, ever.** The app sets `text-wrap: balance` for everything in `index.html`. Prefer copy short enough to fit one line, and button labels that never wrap.
 - **Balanced grids:** never leave one item alone on a row. Use even counts, or span the leftover item full width on purpose.
 - **Custom dropdowns only.** Never a native `<select>`. Reuse the app's `Dropdown` component.
 - **Numeric settings** (days, percentages, amounts, paces) are typed number inputs, not dropdowns that list every value. Dropdowns are only for small fixed choices.
