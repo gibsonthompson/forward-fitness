@@ -18,7 +18,7 @@ Read this after `CLAUDE.md`, `docs/MASTER-CONTEXT.md` and `docs/AUDIT.md`. The m
 - **Renamed:** App Store name is "ForwardFit: Train and Track", and the app says ForwardFit. The website still says Forward Fitness.
 
 **December 25, fifth session (build 5):**
-- **Lock-screen alerts.** Rest timer: set on the phone (`src/services/alerts.js`). Friends: a new `iron_notifications` row calls `api/push.js` through `pg_net`, which claims it once and sends it through `server/apns.js`. **Friends' alerts do nothing until `APNS_KEY` (the .p8 text) and `APNS_KEY_ID` are in Vercel.** Never tried on a phone.
+- **Lock-screen alerts.** Rest timer: set on the phone (`src/services/alerts.js`). Friends: a new `iron_notifications` row calls `api/push.js` through `pg_net`, which claims it once and sends it through `server/apns.js`. The key was added to Vercel December 26. Never tried on a phone.
 - **Signing:** `ios/release/upload.sh` stamps `App.entitlements` onto the unsigned archive. Without that step the export silently drops the push permission.
 - **Photo sharing:** `src/screens/ShareStudio.jsx` and `src/lib/shareWidget.js`. Works for finished workouts, past ones (Edit Workout, Share) and runs. The Route look leaves out everything within 200 m of the start and finish.
 - **Photos on posts:** private bucket `iron-post-photos`, rules checked 5 of 5. Deleting an account must also delete that person's folder.
@@ -63,9 +63,16 @@ Read this after `CLAUDE.md`, `docs/MASTER-CONTEXT.md` and `docs/AUDIT.md`. The m
   - End on the card asks first, then Keep Going or End Workout. In the app, End is beside Active Workout and End Workout is at the bottom. Sets not done are left out. Ending with nothing done saves nothing.
   - Swiping the app away takes the cards and the rest alert down (`LiveCards.appClosed`). iOS only tells an app that's still running, so `AppDelegate` stays awake about 30 seconds after leaving. **Swiped away later than that, the card stays**, and only End removes it. The sets are kept and can be resumed.
   - Ending on the lock screen sends a "Workout Complete" alert. Tapping it opens the app, which saves and shows the share screen.
-  - Direct sharing (`SocialPlugin.swift`, `src/services/social.js`, `src/ui/SocialRow.jsx`): Instagram (saved to Photos first, then an unofficial link that could stop working) and Messages. Instagram and Facebook Stories are built but hidden until `MetaAppID` in `Info.plist` has Gibson's free Meta app ID. Snapchat and TikTok need approved developer accounts and aren't built.
+  - Direct sharing (`SocialPlugin.swift`, `src/services/social.js`, `src/ui/SocialRow.jsx`): Instagram (saved to Photos first, then an unofficial link that could stop working) and Messages. Instagram and Facebook Stories are built and use `MetaAppID` in `Info.plist` (added in build 14). Snapchat and TikTok need approved developer accounts and aren't built.
   - Never tried on a phone.
+- **Build 14 (December 26):** `MetaAppID` is set, so the IG Story and FB Story buttons show. Never tried on a phone.
 - Apps can't change how long the lock screen stays lit.
+
+**December 26, keys:**
+- `APNS_KEY` and `APNS_KEY_ID` are Vercel secrets (Production). Apple accepts the key. No iPhone has registered yet (`iron_push_devices` is empty), so no alert has ever been delivered.
+- **AI is still down.** The replaced `ANTHROPIC_API_KEY` works but isn't scoped to a workspace, and Anthropic refuses every request with a 400 that says so. It needs a key created inside a workspace.
+- The Coach's reply cap was 1,500 tokens including the model's thinking, which could cut answers off. Now 6,000 at low effort. Untested until the AI works.
+- Live AI check: account `fftest-aicheck`, made December 26 for testing the real endpoints. Delete it when AI is confirmed.
 
 **Next:** AI routes (needs an OpenRouteService key), Apple Watch (on hold, no watch), plus the launch list in `docs/MASTER-CONTEXT.md` section 6.
 

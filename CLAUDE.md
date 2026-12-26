@@ -28,7 +28,7 @@ Current status, open decisions and next steps: @docs/HANDOFF.md (update it at th
 - **Build 3 (December 25)** records runs with the phone locked, using our own Swift recorder (`ios/App/App/RunLocationPlugin.swift`). Never tried on a real run.
 - **The App Store name is "ForwardFit: Train and Track"** (Gibson, December 25). The app itself says ForwardFit. The website, domain and repo still say Forward Fitness.
 - **Build 4 (December 25)** adds invite links, hides scroll bars and fixes the profile photo button.
-- **Build 5 (December 25)** adds lock-screen alerts (rest timer on the phone, friends through Apple), the photo share editor and photos on posts. Friends' alerts need `APNS_KEY` and `APNS_KEY_ID` in Vercel first.
+- **Build 5 (December 25)** adds lock-screen alerts (rest timer on the phone, friends through Apple), the photo share editor and photos on posts.
 - **Build 6 (December 25)** adds a street map, spoken mile updates, elevation, splits and charts to runs.
 - **Build 7 (December 25)** adds lock screen cards (Live Activity) for workouts and runs, with Set Done and Skip Rest buttons.
 - **Build 8 (December 26)** adds Apple Health: saves workouts and runs, brings in watch runs. Never tried on a phone.
@@ -36,6 +36,7 @@ Current status, open decisions and next steps: @docs/HANDOFF.md (update it at th
 - **Build 10 (December 26)** makes the lock screen cards light and lets a whole workout be done from there. Gibson has seen the build 7 card on his iPhone.
 - **Builds 11 and 12 (December 26)** add a rest timer switch to the workout screen and make the card's minus and plus faster.
 - **Build 13 (December 26)** adds End Workout, clears the card when the app is swiped away, and shares straight to Instagram and Messages. Stories wait on a Meta app ID.
+- **Build 14 (December 26)** turns on Instagram and Facebook Story sharing (Meta app ID added). Friends' alerts now have their Apple key on the server.
 - **Next native round:** Apple Watch. On hold, Gibson has no watch to test with.
 - **The `ios/` folder exists** (Swift packages, iPhone only, portrait, 1.0.0 build 1). Run `npm run cap:sync` after every change to the app, before building in Xcode.
 - **The Mac is on macOS 27.3.1 with Xcode 27.3** in Applications. Don't run the iPhone simulator, it overloads this Mac.
