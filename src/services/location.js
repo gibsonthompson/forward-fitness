@@ -20,7 +20,7 @@ const problem = (kind) => ({ kind, message: MESSAGES[kind] })
  * onPoints([{ lat, lon, t, acc }]) in time order, onError({ kind, message }).
  * Returns:
  *   ready            promise of { continued }. True when the phone was still recording this run.
- *   setRecording(on) on while the run clock is going
+ *   setRecording(on, voice, track) on while the run clock is going. voice: say each mile or km.
  *   flush()          resolves once every point so far has been handed over
  *   stop()
  */
@@ -28,11 +28,22 @@ export function startLocation({ after = null, onPoints, onError }) {
   return RECORDS_WHEN_LOCKED ? startNative(after, onPoints, onError) : startWeb(onPoints, onError)
 }
 
+/** What the phone needs to carry on counting from here, so it can speak while the page is asleep. */
+const tally = (t) => {
+  const p = t.points[t.points.length - 1]
+  return { unitM: t.unitM, from: t.resumedAt || t.startedAt, distanceM: t.distanceM, movingS: t.movingS, splits: t.splits, splitStartS: t.splitStartS, breakNext: !!t.breakNext, last: p ? [p.t, p.lat, p.lon] : [] }
+}
+/** Spoken by the page, in browsers only. The iPhone app speaks from Swift, so it works with the phone locked. */
+export function say(text) {
+  if (typeof window === 'undefined' || RECORDS_WHEN_LOCKED || !window.speechSynthesis) return
+  try { const u = new SpeechSynthesisUtterance(text); u.lang = 'en-US'; window.speechSynthesis.speak(u) } catch (e) { /* no voice on this device */ }
+}
+
 function startWeb(onPoints, onError) {
   const none = { ready: Promise.resolve({ continued: false }), setRecording() {}, flush: () => Promise.resolve(), stop() {} }
   if (typeof navigator === 'undefined' || !navigator.geolocation) { onError(problem('unavailable')); return none }
   const id = navigator.geolocation.watchPosition(
-    (p) => onPoints([{ lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy, t: p.timestamp }]),
+    (p) => onPoints([{ lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy, alt: p.coords.altitude, altAcc: p.coords.altitudeAccuracy, t: p.timestamp }]),
     (e) => { if (e.code !== 3) onError(problem(e.code === 1 ? 'denied' : 'unavailable')) },
     { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 },
   )
@@ -51,7 +62,7 @@ function startNative(after, onPoints, onError) {
         const { points } = await RunLocation.pull({ after: last })
         if (stopped || !points.length) continue
         last = points[points.length - 1][0]
-        onPoints(points.map(([t, lat, lon, acc]) => ({ t, lat, lon, acc })))
+        onPoints(points.map(([t, lat, lon, acc, alt]) => (alt == null ? { t, lat, lon, acc } : { t, lat, lon, acc, alt, altAcc: 0 })))
       } while (again && !stopped)
     })().catch((e) => console.warn('location', e)).finally(() => { pulling = null })
     return pulling
@@ -69,7 +80,7 @@ function startNative(after, onPoints, onError) {
 
   return {
     ready,
-    setRecording: (on) => { RunLocation.setRecording({ on }).catch((e) => console.warn('location', e)) },
+    setRecording: (on, voice, track) => { RunLocation.setRecording({ on, voice: !!voice, track: on && track ? tally(track) : null }).catch((e) => console.warn('location', e)) },
     // Never hold up the Finish button for long.
     flush: () => Promise.race([ready.then(pull), new Promise((r) => setTimeout(r, 4000))]),
     stop() {

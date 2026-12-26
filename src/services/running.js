@@ -116,7 +116,7 @@ export async function logRun(state, run, sessionId) {
   const inserted = check(await supabase.from('iron_runs').insert({
     date: run.date, distance_m: run.distanceM, duration_s: run.durationS, rpe: run.rpe, pain: run.pain,
     notes: run.notes || null, work_pace_s_per_km: run.workPaceSPerKm || null, plan_session_id: session ? session.id : null,
-    source: run.source || 'manual', route: run.route || null, splits: run.splits || null, moving_s: run.source === 'gps' ? run.durationS : null,
+    source: run.source || 'manual', route: run.route || null, splits: run.splits || null, moving_s: run.source === 'gps' ? run.durationS : null, elevation_gain_m: run.climbM == null ? null : run.climbM,
   }).select().single())
   if (session) check(await supabase.from('iron_run_plan_sessions').update({ status: 'done' }).eq('id', session.id))
   if (!plan) return { actions: [], adjustments: [], run: inserted }

@@ -1,10 +1,11 @@
 // Records a run: distance, time, pace, splits and the shape of the route.
 // Points come from src/services/location.js and the maths from src/lib/runTracker.js.
-import { useState, useEffect, useRef, useMemo } from "react";
+import { useState, useEffect, useRef } from "react";
 import { appConfirm, useScrollLock } from "../ui/confirm";
-import { newTrack, addPoint, pause, resume, elapsedS, currentPace, averagePace, routePath, finishTrack } from "../lib/runTracker";
+import { newTrack, addPoint, pause, resume, elapsedS, currentPace, averagePace, finishTrack, splitSpeech } from "../lib/runTracker";
 import { formatClock, formatPace, KM_PER_MI } from "../lib/running";
-import { startLocation, keepAwake, forgetPoints, RECORDS_WHEN_LOCKED } from "../services/location";
+import { startLocation, keepAwake, forgetPoints, say, RECORDS_WHEN_LOCKED } from "../services/location";
+import RouteMap from "../ui/RouteMap";
 import { readLocal, writeLocal, clearLocal } from "../lib/localData";
 
 const KEY = "ff-run-draft";
@@ -17,6 +18,7 @@ const lastSeen = (d) => { const p = d.track.points[d.track.points.length - 1]; r
 /** A run that was going when the app closed or reloaded, so it can reopen by itself. */
 export const runInterrupted = (userId) => { const d = loadRunDraft(userId); return !!d && !d.track.pausedAt && Date.now() - lastSeen(d) < 6 * 3600e3; };
 
+const VOICE_KEY = "ff-run-voice";
 const DIM = "rgba(255,255,255,.6)";
 const pill = { display: "inline-flex", alignItems: "center", gap: 7, borderRadius: 20, padding: "8px 13px", fontSize: 13, fontWeight: 700, background: "rgba(255,255,255,.1)" };
 const paceText = (sPerKm, u) => (sPerKm && sPerKm < 3600 ? formatPace(sPerKm, u).split(" ")[0] : "--:--");
@@ -44,6 +46,8 @@ export default function LiveRun(props) {
   const [track, setTrack] = useState(draft ? draft.track : null);
   const [now, setNow] = useState(() => Date.now());
   const [fix, setFix] = useState(null); // latest accuracy in metres
+  const [here, setHere] = useState(null);
+  const [voice, setVoice] = useState(() => localStorage.getItem(VOICE_KEY) !== "off");
   const [problem, setProblem] = useState(null);
   const [locked, setLocked] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -65,7 +69,7 @@ export default function LiveRun(props) {
       after: have ? (lastPoint ? lastPoint.t : have.startedAt) : null,
       onError: setProblem,
       onPoints: (list) => {
-        setProblem(null); setFix(list[list.length - 1].acc); setNow(Date.now());
+        setProblem(null); setFix(list[list.length - 1].acc); if (list[list.length - 1].acc <= 60) setHere(list[list.length - 1]); setNow(Date.now());
         if (ref.current) update((t) => list.reduce(addPoint, t));
       },
     });
@@ -81,7 +85,10 @@ export default function LiveRun(props) {
   }, [attempt]);
 
   const going = !!track && !track.pausedAt;
-  useEffect(() => { gps.current.setRecording(going); }, [going, attempt]);
+  useEffect(() => { gps.current.setRecording(going, voice, ref.current); }, [going, attempt, voice]);
+  const splitCount = track ? track.splits.length : 0;
+  const spoken = useRef(splitCount); // splits from before a reload were already read out
+  useEffect(() => { if (splitCount > spoken.current && voice) say(splitSpeech(ref.current)); spoken.current = splitCount; }, [splitCount]);
   useEffect(() => { if (going) return keepAwake(); }, [going]);
   useEffect(() => {
     const tick = setInterval(() => setNow(Date.now()), 500);
@@ -100,6 +107,11 @@ export default function LiveRun(props) {
   useEffect(() => { saveNow(); }, [track && track.pausedAt, !!track]);
 
   function start() { const t = Date.now(); setNow(t); update(() => newTrack(unitM, t)); }
+  function toggleVoice() {
+    const on = !voice;
+    setVoice(on); localStorage.setItem(VOICE_KEY, on ? "on" : "off");
+    if (on) say("Voice on"); // browsers only allow speech that began with a tap
+  }
   function toggle() { const t = Date.now(); setNow(t); setClosed(false); update((x) => (x.pausedAt ? resume(x, t) : pause(x, t))); }
   async function discard() {
     if (!(await appConfirm({ title: "Discard This Run?", message: "The route, distance and time are deleted.", confirmLabel: "Discard", cancelLabel: "Keep It", danger: true }))) return;
@@ -119,9 +131,6 @@ export default function LiveRun(props) {
   }
 
   const shown = track ? track.distanceM / unitM : 0;
-  const W = 340, H = 210;
-  const points = track ? track.points : null;
-  const r = useMemo(() => (points ? routePath(points, W, H) : { d: "" }), [points]);
   const lastSplit = track && track.splits.length ? track.splits[track.splits.length - 1] : null;
   const signal = problem ? ["No GPS", "#f87171"] : fix == null ? ["Finding GPS", "#fbbf24"] : fix <= 15 ? ["GPS Ready", "#4ade80"] : fix <= 30 ? ["GPS Fair", "#fbbf24"] : ["GPS Weak", "#f87171"];
   const stats = [
@@ -144,15 +153,12 @@ export default function LiveRun(props) {
 
         {session && <div style={{ marginTop: 12, background: "rgba(249,115,22,.16)", color: "#fdba74", borderRadius: 14, padding: "10px 14px", fontSize: 14.5, fontWeight: 600, lineHeight: 1.4 }}>{props.sessionText}</div>}
 
-        <div style={{ flex: "1 1 0", minHeight: 90, marginTop: 14, borderRadius: 22, background: "#111a2c", border: "1px solid rgba(255,255,255,.07)", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden", position: "relative" }}>
-          <svg viewBox={"0 0 " + W + " " + H} width="100%" height="100%" preserveAspectRatio="xMidYMid meet" aria-label="Your route so far">
-            <defs><pattern id="rg" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" fill="none" stroke="rgba(255,255,255,.05)" strokeWidth="1" /></pattern></defs>
-            <rect x="-400" y="-400" width="1200" height="1200" fill="url(#rg)" />
-            {r.d && <path d={r.d} fill="none" stroke="#f97316" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />}
-            {r.start && <circle cx={r.start.x} cy={r.start.y} r="5" fill="#4ade80" />}
-            {r.end && <circle cx={r.end.x} cy={r.end.y} r="7" fill="#fff" stroke="#f97316" strokeWidth="4" />}
-          </svg>
-          {!r.d && <span style={{ position: "absolute", padding: "0 30px", textAlign: "center", fontSize: 14.5, color: DIM, lineHeight: 1.5, textWrap: "balance" }}>{track ? "Your route draws here as you move." : problem ? problem.message : "Your route will draw here."}</span>}
+        <div style={{ flex: "1 1 0", minHeight: 90, marginTop: 14, position: "relative", display: "flex" }}>
+          <RouteMap live dark points={track ? track.points : null} here={here} empty={track ? "Your route draws here as you move." : problem ? problem.message : "Your map will show here."} style={{ flex: 1, borderRadius: 22, border: "1px solid rgba(255,255,255,.07)" }} />
+          <button onClick={toggleVoice} aria-pressed={voice} style={Object.assign({}, pill, { position: "absolute", top: 12, left: 12, border: "none", minHeight: 40, background: "rgba(11,18,32,.82)", color: voice ? "#fff" : DIM })}>
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M11 5L6 9H3v6h3l5 4z" />{voice ? <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" /> : <path d="M16 9l5 6M21 9l-5 6" />}</svg>
+            {voice ? "Voice On" : "Voice Off"}
+          </button>
         </div>
 
         <div style={{ textAlign: "center", margin: "18px 0 14px" }}>

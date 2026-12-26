@@ -9,6 +9,8 @@ import {
 } from "../lib/running";
 import ShareStudio, { postPhoto } from "./ShareStudio";
 import { decodePolyline, safeRoute } from "../lib/shareWidget";
+import RunDetail from "./RunDetail";
+import RouteMap from "../ui/RouteMap";
 import LiveRun, { loadRunDraft, clearRunDraft } from "./LiveRun";
 import { defaultUnits } from "../lib/dates";
 import { loadRunning, createGoalAndPlan, logRun, deleteRun, endGoal, adjustAfterGap, vdotFromAssessment, todayStr, planningLevel, personalizePlan } from "../services/running";
@@ -126,7 +128,7 @@ export default function RunTab(props) {
   async function removeRun(r) {
     const yes = await appConfirm({ title: "Delete Run?", message: state.plan ? "It's removed from your log. Plan changes it caused stay in place." : "It's removed from your log.", confirmLabel: "Delete", danger: true });
     if (!yes) return;
-    try { await deleteRun(r.id); await refresh(); } catch (e) { props.flash("Could not delete run", "err"); }
+    try { await deleteRun(r.id); await refresh(); return true; } catch (e) { props.flash("Could not delete run", "err"); }
   }
   async function saveRun(run, sessionId) {
     const session = state.sessions.find((s) => s.id === sessionId);
@@ -484,6 +486,7 @@ function RecentRuns(props) {
   const { runs, units } = props;
   const [all, setAll] = useState(false);
   const [sharing, setSharing] = useState(null);
+  const [open, setOpen] = useState(null);
   const shareData = useMemo(() => (sharing ? runShare(sharing, "Run", units, props.handle) : null), [sharing]);
   if (!runs.length) return null;
   const list = all ? runs.slice(0, 40) : runs.slice(0, 5);
@@ -493,16 +496,16 @@ function RecentRuns(props) {
       {list.map((r, i) => {
         const pace = Number(r.duration_s) / (Number(r.distance_m) / 1000);
         return (
-          <div key={r.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "11px 0", borderTop: i ? "1px solid #f3f4f6" : "none" }}>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: 15, fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>{dist(Number(r.distance_m), units)} <span style={{ color: FAINT, fontWeight: 600 }}>in {formatClock(Number(r.duration_s))}</span></div>
-              <div style={{ fontSize: 12.5, color: FAINT, marginTop: 1 }}>{prettyDate(r.date, true)} · {paceStr(pace, units)}{r.rpe != null ? " · Effort " + Number(r.rpe) : ""}{r.pain && r.pain !== "none" ? " · Pain noted" : ""}</div>
-            </div>
-            <button onClick={() => setSharing(r)} aria-label="Share run" style={{ background: "none", border: "none", color: ACCENT, padding: 8, minHeight: 40, minWidth: 40 }}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 15V3M8 7l4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" /></svg></button>
-            <button onClick={() => props.onDelete(r)} aria-label="Delete run" style={{ background: "none", border: "none", color: "#d1d5db", fontSize: 18, padding: 8, minHeight: 40 }}>✕</button>
-          </div>
+          <button key={r.id} onClick={() => setOpen(r)} style={{ width: "100%", display: "flex", alignItems: "center", gap: 12, padding: "11px 0", minHeight: 56, background: "none", border: "none", borderTop: i ? "1px solid #f3f4f6" : "none", textAlign: "left", color: INK }}>
+            <span style={{ flex: 1, minWidth: 0 }}>
+              <span style={{ display: "block", fontSize: 15, fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>{dist(Number(r.distance_m), units)} <span style={{ color: FAINT, fontWeight: 600 }}>in {formatClock(Number(r.duration_s))}</span></span>
+              <span style={{ display: "block", fontSize: 12.5, color: FAINT, marginTop: 1 }}>{prettyDate(r.date, true)} · {paceStr(pace, units)}{r.rpe != null ? " · Effort " + Number(r.rpe) : ""}{r.pain && r.pain !== "none" ? " · Pain noted" : ""}</span>
+            </span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#c3cad5" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}><path d="M9 6l6 6-6 6" /></svg>
+          </button>
         );
       })}
+      {open && <RunDetail run={open} units={units} title={prettyDate(open.date, true)} onClose={() => setOpen(null)} onShare={() => setSharing(open)} onDelete={async () => { if (await props.onDelete(open)) setOpen(null); }} />}
       {sharing && <ShareStudio data={shareData} name={"forwardfit-run-" + sharing.date} text="Run done." flash={props.flash} onClose={() => setSharing(null)} />}
       {runs.length > 5 && <button onClick={() => setAll(!all)} style={{ width: "100%", background: "none", border: "none", color: ACCENT, fontSize: 14, fontWeight: 700, padding: "12px 0 2px" }}>{all ? "Show Less" : "Show All Runs"}</button>}
     </div>
@@ -618,7 +621,7 @@ function LogRunSheet(props) {
     setSaving(true);
     try {
       await props.onSave({
-        source: rec ? "gps" : "manual", route: rec ? rec.route : null, splits: rec ? rec.splits : null,
+        source: rec ? "gps" : "manual", route: rec ? rec.route : null, splits: rec ? rec.splits : null, climbM: rec ? rec.climbM : null,
         date, distanceM: Math.round(distanceM), durationS, rpe, pain, notes: notes.trim(), isRace,
         workPaceSPerKm: quality && wp > 0 ? (units === "mi" ? wp / KM_PER_MI : wp) : null,
       }, match ? match.id : null);
@@ -709,8 +712,10 @@ function ResultSheet(props) {
     catch (e) { props.flash("Couldn't post. Try again.", "err"); }
     setPosting(false);
   }
+  const route = useMemo(() => (r.run.route ? decodePolyline(r.run.route) : null), [r]);
   return (
     <Sheet title="Run Saved" onClose={props.onClose} footer={<button onClick={props.onClose} style={primaryBtn}>Done</button>}>
+      {route && route.length > 1 && <RouteMap points={route} still style={{ height: 200, borderRadius: 18, marginBottom: 12 }} />}
       <Grid>
         <div style={{ background: "#f7f9fc", borderRadius: 14, padding: "14px 16px" }}>
           <div style={{ fontSize: 12, color: FAINT, fontWeight: 600 }}>Distance</div>

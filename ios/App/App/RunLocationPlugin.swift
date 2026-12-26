@@ -22,6 +22,9 @@ class RunLocationPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate 
     private var running = false
     private var recording = false
     private var askedPrecise = false
+    private var tally: RunTally?
+    private var speaks = false
+    private lazy var voice = RunVoice()
     private lazy var log: PointLog = {
         let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         return PointLog(url: folder.appendingPathComponent("run-points.csv"))
@@ -52,9 +55,16 @@ class RunLocationPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate 
 
     /// Recording keeps going with the phone locked. When it's off (before the start, or paused), iOS may
     /// put the app to sleep, so a forgotten paused run doesn't drain the battery.
+    /// voice: say each mile or km. track: where the page has counted to.
     @objc func setRecording(_ call: CAPPluginCall) {
         let on = call.getBool("on") ?? false
+        let speaks = call.getBool("voice") ?? false
+        let track = call.getObject("track")
         DispatchQueue.main.async {
+            // If the page reloaded mid-run, this count is ahead of the page's, so keep it.
+            if on, !self.recording || self.tally == nil { self.tally = track.flatMap { RunTally($0) } }
+            if !on { self.tally = nil }
+            self.speaks = speaks
             self.recording = on
             self.applyBackground()
             call.resolve()
@@ -65,7 +75,7 @@ class RunLocationPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate 
         let after = call.getDouble("after") ?? 0
         DispatchQueue.main.async {
             // Rows of numbers instead of objects, since a long locked run hands over thousands at once.
-            call.resolve(["points": self.log.points(after: after).map { [$0.t, $0.lat, $0.lon, $0.acc] }])
+            call.resolve(["points": self.log.points(after: after).map { p in [p.t, p.lat, p.lon, p.acc] + (p.alt.map { [$0] } ?? []) }])
         }
     }
 
@@ -73,6 +83,8 @@ class RunLocationPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate 
         DispatchQueue.main.async {
             self.running = false
             self.recording = false
+            self.tally = nil
+            self.voice.stop()
             self.applyBackground()
             self.manager?.stopUpdatingLocation()
             call.resolve()
@@ -138,7 +150,10 @@ class RunLocationPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard running else { return }
         for l in locations where l.horizontalAccuracy >= 0 { // negative means the fix isn't valid
-            log.append(RunPoint(t: (l.timestamp.timeIntervalSince1970 * 1000).rounded(), lat: l.coordinate.latitude, lon: l.coordinate.longitude, acc: l.horizontalAccuracy))
+            let trusted = l.verticalAccuracy > 0 && l.verticalAccuracy <= 20
+            let p = RunPoint(t: (l.timestamp.timeIntervalSince1970 * 1000).rounded(), lat: l.coordinate.latitude, lon: l.coordinate.longitude, acc: l.horizontalAccuracy, alt: trusted ? (l.altitude * 10).rounded() / 10 : nil)
+            log.append(p)
+            if recording, tally?.add(p) == true, speaks, let t = tally { voice.say(t.speech) }
         }
         // No need to wake a page nobody can see. cameBack() tells it when they return.
         if UIApplication.shared.applicationState != .background { notifyListeners("points", data: [:]) }

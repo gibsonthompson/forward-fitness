@@ -6,6 +6,8 @@ const MAX_SPEED = 9 // m/s, about a 3:00 mile. Faster is a GPS jump or a car
 const MIN_SPEED = 0.6 // m/s. Slower than this is standing still
 const MIN_STEP_M = 4 // smaller steps are GPS jitter
 const LONG_GAP_S = 20 // the phone was locked or lost signal
+const MAX_ALT_ACCURACY_M = 20
+const CLIMB_STEP_M = 3 // rises smaller than this are altitude noise
 
 export function haversine(a, b) {
   const rad = Math.PI / 180
@@ -19,12 +21,16 @@ export function newTrack(unitM, now) {
   return { v: 1, unitM, startedAt: now, pausedAt: null, pausedMs: 0, points: [], distanceM: 0, movingS: 0, splits: [], splitStartS: 0, gapS: 0, breakNext: false }
 }
 
-/** Add one fix. point = { lat, lon, t (ms), acc }. Returns the same track when the fix isn't usable. */
+/**
+ * Add one fix. point = { lat, lon, t (ms), acc, alt?, altAcc? }. ios/App/App/RunTally.swift follows the
+ * same rules so the spoken updates match the screen. Change both together.
+ * Returns the same track when the fix isn't usable. */
 export function addPoint(track, point) {
   if (!Number.isFinite(point.t) || point.t < track.startedAt || point.t < (track.resumedAt || 0)) return track // before the start, or during a pause
   if (track.pausedAt && point.t >= track.pausedAt) return track // a late point from before the pause still counts
   if (![point.lat, point.lon, point.t].every(Number.isFinite) || !(point.acc <= MAX_ACCURACY_M)) return track
   const p = { lat: Math.round(point.lat * 1e6) / 1e6, lon: Math.round(point.lon * 1e6) / 1e6, t: Math.round(point.t) }
+  if (Number.isFinite(point.alt) && point.altAcc <= MAX_ALT_ACCURACY_M) p.alt = Math.round(point.alt * 10) / 10
   const last = track.points[track.points.length - 1]
   if (!last || track.breakNext) {
     if (last) p.brk = 1 // don't draw or count a line across a pause
@@ -91,6 +97,80 @@ export function averagePace(track) {
   return track.distanceM >= 50 && track.movingS > 0 ? track.movingS / (track.distanceM / 1000) : null
 }
 
+/** Running totals at each point: distance (m), moving time (s), smoothed altitude (m or null). Counted like addPoint does. */
+function walk(points) {
+  const out = []
+  let d = 0, s = 0
+  points.forEach((p, i) => {
+    if (i && !p.brk) {
+      const step = haversine(points[i - 1], p), dt = (p.t - points[i - 1].t) / 1000
+      d += step; s += p.slow ? Math.min(dt, step / 1.4) : dt
+    }
+    out.push({ d, s, alt: null })
+  })
+  // Average the altitude over about 60 m of running.
+  let a = 0, b = 0, sum = 0, n = 0
+  for (let i = 0; i < out.length; i++) {
+    while (b < out.length && out[b].d <= out[i].d + 30) { if (points[b].alt != null) { sum += points[b].alt; n += 1 } b += 1 }
+    while (out[a].d < out[i].d - 30) { if (points[a].alt != null) { sum -= points[a].alt; n -= 1 } a += 1 }
+    if (n) out[i].alt = sum / n
+  }
+  return out
+}
+
+/** Metres climbed. Null when the phone gave no altitude. */
+export function climbM(points) {
+  const alts = walk(points).map((w) => w.alt).filter((x) => x != null)
+  if (alts.length < 2) return null
+  let up = 0, low = alts[0], high = alts[0]
+  for (const x of alts) {
+    if (x > high) high = x
+    // Bank a climb once it's clearly over.
+    if (high - x >= CLIMB_STEP_M) { if (high - low >= CLIMB_STEP_M) up += high - low; low = x; high = x }
+    else if (x < low) { low = x; high = x }
+  }
+  if (high - low >= CLIMB_STEP_M) up += high - low
+  return Math.round(up)
+}
+
+/** Up to n evenly spaced samples for the charts: d (m), alt (m or null), pace (s per km). Null for very short runs. */
+export function runProfile(points, n = 60) {
+  const w = walk(points)
+  const total = w.length ? w[w.length - 1].d : 0
+  if (total < 400) return null
+  const size = Math.max(total / n, 50), count = Math.floor(total / size)
+  const d = [], alt = [], pace = []
+  let i = 0
+  const timeAt = (m) => { // moving time at a distance, between the two points around it
+    while (i < w.length - 1 && w[i].d < m) i += 1
+    const q = w[i], p = w[Math.max(0, i - 1)]
+    return q.d > p.d ? p.s + (q.s - p.s) * Math.max(0, Math.min(1, (m - p.d) / (q.d - p.d))) : q.s
+  }
+  let before = 0
+  for (let k = 1; k <= count; k++) {
+    const s = timeAt(k * size)
+    d.push(Math.round(k * size)); pace.push(Math.round((s - before) / (size / 1000)))
+    alt.push(w[i].alt == null ? null : Math.round(w[i].alt * 10) / 10)
+    before = s
+  }
+  return { d, alt: alt.some((x) => x != null) ? alt : null, pace }
+}
+
+const spokenTime = (total) => {
+  const s = Math.max(0, Math.round(total)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60
+  const part = (n, word) => (n ? n + ' ' + word + (n === 1 ? '' : 's') : '')
+  return [part(h, 'hour'), part(m, 'minute'), part(sec, 'second')].filter(Boolean).join(' ') || '0 seconds'
+}
+/** What the voice says after each mile or km. RunTally.swift says the same thing with the phone locked. */
+export function splitSpeech(track) {
+  const n = track.splits.length, mi = track.unitM > 1200
+  const total = track.splits.reduce((a, b) => a + b, 0), last = track.splits[n - 1]
+  const unit = mi ? 'mile' : 'kilometer'
+  let text = n + ' ' + unit + (n === 1 ? '' : 's') + '. Time, ' + spokenTime(total) + '.'
+  if (n > 1) text += ' Last ' + unit + ', ' + spokenTime(last) + '. Average, ' + spokenTime(total / n) + '.'
+  return text
+}
+
 /** Google's encoded polyline format, the usual way to store a route. */
 export function encodePolyline(points) {
   let out = '', pLat = 0, pLon = 0
@@ -126,11 +206,13 @@ export function routePath(points, width, height, pad = 14) {
 
 /** What gets saved with the run. */
 export function finishTrack(track, now) {
+  const profile = runProfile(track.points)
   return {
+    climbM: climbM(track.points),
     distanceM: Math.round(track.distanceM),
     durationS: Math.round(track.movingS),
     route: track.points.length > 1 ? encodePolyline(track.points) : null,
-    splits: { unit_m: track.unitM, seconds: track.splits, elapsed_s: Math.round(elapsedS(track, now)) },
+    splits: { unit_m: track.unitM, seconds: track.splits, elapsed_s: Math.round(elapsedS(track, now)), moving_s: Math.round(track.movingS), distance_m: Math.round(track.distanceM), profile },
     gapS: Math.round(track.gapS),
   }
 }
