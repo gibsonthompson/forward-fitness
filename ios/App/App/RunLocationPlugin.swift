@@ -198,6 +198,7 @@ class AppViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(RunLocationPlugin())
         bridge?.registerPluginInstance(LiveCardPlugin())
+        bridge?.registerPluginInstance(HealthPlugin())
         webView?.scrollView.showsVerticalScrollIndicator = false
         webView?.scrollView.showsHorizontalScrollIndicator = false
     }

@@ -71,6 +71,7 @@ export default function RunDetail(props) {
     ["Time", formatClock(s)],
     ["Pace", formatPace(s / (m / 1000), units)],
     run.elevation_gain_m != null && ["Climb", height(Number(run.elevation_gain_m))],
+    run.avg_hr != null && ["Average Heart Rate", Math.round(Number(run.avg_hr)) + " bpm"],
     run.rpe != null && ["Effort", Number(run.rpe) + " of 10"],
     run.splits && run.splits.elapsed_s > s + 30 && ["Total Time Out", formatClock(run.splits.elapsed_s)],
   ].filter(Boolean);
@@ -109,6 +110,7 @@ export default function RunDetail(props) {
           {profile.alt && <Area title="Elevation" d={profile.d} v={profile.alt} span={20} color="#16a34a" unitM={unitM} format={height} />}
         </div>
       )}
+      {run.device && <p style={Object.assign({}, body, { marginTop: 16, fontSize: 13, color: FAINT })}>Recorded by {run.device}</p>}
       {run.notes && <p style={Object.assign({}, body, { marginTop: 16, color: "#374151", whiteSpace: "pre-wrap" })}>{run.notes}</p>}
     </Sheet>
   );

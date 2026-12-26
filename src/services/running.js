@@ -105,6 +105,22 @@ export async function adjustAfterGap(state, daysAway) {
   return m
 }
 
+function runRow(run) {
+  return {
+    date: run.date, distance_m: run.distanceM, duration_s: run.durationS, source: run.source || 'manual',
+    route: run.route || null, splits: run.splits || null, moving_s: run.source && run.source !== 'manual' ? run.durationS : null, elevation_gain_m: run.climbM == null ? null : run.climbM,
+    started_at: run.startedAt ? new Date(run.startedAt).toISOString() : null, health_id: run.healthId || null, avg_hr: run.avgHr || null, device: run.device || null,
+  }
+}
+
+/** Add a run from Apple Health to the log without asking the coach to react. False when it's already there. */
+export async function addHealthRun(run) {
+  const res = await supabase.from('iron_runs').insert(runRow(run))
+  if (res.error && res.error.code === '23505') return false
+  check(res)
+  return true
+}
+
 /**
  * Log a run and apply everything the engine decides.
  * run = { date, distanceM, durationS, rpe, pain, notes, workPaceSPerKm?, isRace? }
@@ -113,11 +129,9 @@ export async function adjustAfterGap(state, daysAway) {
 export async function logRun(state, run, sessionId) {
   const { plan, goal } = state
   const session = sessionId ? state.sessions.find((s) => s.id === sessionId) : null
-  const inserted = check(await supabase.from('iron_runs').insert({
-    date: run.date, distance_m: run.distanceM, duration_s: run.durationS, rpe: run.rpe, pain: run.pain,
-    notes: run.notes || null, work_pace_s_per_km: run.workPaceSPerKm || null, plan_session_id: session ? session.id : null,
-    source: run.source || 'manual', route: run.route || null, splits: run.splits || null, moving_s: run.source === 'gps' ? run.durationS : null, elevation_gain_m: run.climbM == null ? null : run.climbM,
-  }).select().single())
+  const inserted = check(await supabase.from('iron_runs').insert(Object.assign(runRow(run), {
+    rpe: run.rpe, pain: run.pain, notes: run.notes || null, work_pace_s_per_km: run.workPaceSPerKm || null, plan_session_id: session ? session.id : null,
+  })).select().single())
   if (session) check(await supabase.from('iron_run_plan_sessions').update({ status: 'done' }).eq('id', session.id))
   if (!plan) return { actions: [], adjustments: [], run: inserted }
 

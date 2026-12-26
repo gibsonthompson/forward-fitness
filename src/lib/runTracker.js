@@ -208,6 +208,9 @@ export function routePath(points, width, height, pad = 14) {
 export function finishTrack(track, now) {
   const profile = runProfile(track.points)
   return {
+    startedAt: track.startedAt,
+    endedAt: track.points.length ? Math.max(track.points[track.points.length - 1].t, track.pausedAt || 0) : now,
+    points: track.points, // for Apple Health. Never saved with the run
     climbM: climbM(track.points),
     distanceM: Math.round(track.distanceM),
     durationS: Math.round(track.movingS),

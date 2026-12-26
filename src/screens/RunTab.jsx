@@ -13,6 +13,7 @@ import RunDetail from "./RunDetail";
 import RouteMap from "../ui/RouteMap";
 import LiveRun, { loadRunDraft, clearRunDraft } from "./LiveRun";
 import { defaultUnits } from "../lib/dates";
+import { HAS_HEALTH, healthState, hideHealthOffer, saveRunToHealth, removeFromHealth, skipHealthRun } from "../services/health";
 import { loadRunning, createGoalAndPlan, logRun, deleteRun, endGoal, adjustAfterGap, vdotFromAssessment, todayStr, planningLevel, personalizePlan } from "../services/running";
 
 const DAY_ABBR = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -90,7 +91,7 @@ export default function RunTab(props) {
     try { setError(false); setState(await loadRunning()); }
     catch (e) { console.error("running", e); setError(true); }
   }
-  useEffect(() => { refresh(); }, []);
+  useEffect(() => { refresh(); }, [props.version]);
 
   // Opened from Home with something to do.
   const { intent, onIntentDone } = props;
@@ -128,12 +129,16 @@ export default function RunTab(props) {
   async function removeRun(r) {
     const yes = await appConfirm({ title: "Delete Run?", message: state.plan ? "It's removed from your log. Plan changes it caused stay in place." : "It's removed from your log.", confirmLabel: "Delete", danger: true });
     if (!yes) return;
-    try { await deleteRun(r.id); await refresh(); return true; } catch (e) { props.flash("Could not delete run", "err"); }
+    try { await deleteRun(r.id); if (r.health_id) skipHealthRun(props.userId, r.health_id); else if (r.source === "gps") removeFromHealth(props.userId, r.id); await refresh(); return true; } catch (e) { props.flash("Could not delete run", "err"); }
   }
   async function saveRun(run, sessionId) {
     const session = state.sessions.find((s) => s.id === sessionId);
     const out = await logRun(state, run, sessionId);
-    if (recorded) clearRunDraft(props.userId); // only once it's safely saved
+    if (recorded && !recorded.healthId) {
+      clearRunDraft(props.userId); // only once it's safely saved
+      saveRunToHealth(props.userId, { id: out.run.id, points: recorded.points, startedAt: recorded.startedAt, endedAt: recorded.endedAt, distanceM: run.distanceM, weightLb: props.weightLb });
+    }
+    props.onSaved(run.healthId);
     setRecorded(null);
     setLogFor(undefined);
     const post = { name: session ? TYPE_LABEL[session.type] : run.isRace ? "Race" : "Run", date: run.date, distanceM: run.distanceM, durationS: run.durationS, units };
@@ -142,7 +147,18 @@ export default function RunTab(props) {
     setResult(Object.assign({ units, distanceM: run.distanceM, durationS: run.durationS, hasPlan: !!state.plan, post, posted }, out));
     refresh();
   }
-  const startCard = <StartRunCard draft={draft} units={units} onStart={() => setLive(true)} onLog={() => setLogFor(null)} />;
+  async function skipRun(r) {
+    if (!(await appConfirm({ title: "Leave This Run Out?", message: "It stays in Apple Health, but it won't count here.", confirmLabel: "Leave It Out" }))) return;
+    skipHealthRun(props.userId, r.healthId);
+    props.onHealthRun(r.healthId);
+  }
+  const startCard = (
+    <>
+      <StartRunCard draft={draft} units={units} onStart={() => setLive(true)} onLog={() => setLogFor(null)} />
+      {props.healthRuns.length > 0 && <HealthRuns runs={props.healthRuns} units={units} onAdd={(r) => { setRecorded(r); setLogFor(null); }} onSkip={skipRun} />}
+      {HAS_HEALTH && <HealthOffer userId={props.userId} onOpen={props.onHealth} />}
+    </>
+  );
   const sheets = (
     <>
       {live && <LiveRun userId={props.userId} units={units} session={liveSession} sessionText={liveSession ? TYPE_LABEL[liveSession.type] + (liveSession.distance_m ? ", " + dist(Number(liveSession.distance_m), units) : "") + ". " + sessionSummary(liveSession, units) : ""} onClose={() => setLive(false)} onFinish={(rec, s) => { setRecorded(rec); setLive(false); setLogFor(s); }} />}
@@ -172,7 +188,7 @@ export default function RunTab(props) {
 
   const gap = daysSinceLastRun(runs, today);
   const planStart = (goal.setup && goal.setup.planStart) || (plan.phases && plan.phases.start) || today;
-  const showGap = gap != null && gap >= 7 && daysBetween(planStart, today) >= 7 && !raceDone;
+  const showGap = !props.healthRuns.length && gap != null && gap >= 7 && daysBetween(planStart, today) >= 7 && !raceDone;
 
   async function onAdjustGap() {
     setBusy(true);
@@ -246,6 +262,43 @@ function StartRunCard(props) {
     <div style={Object.assign({}, cardStyle, { padding: 12, display: "flex", gap: 8 })}>
       <button onClick={props.onStart} style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", justifyContent: "center", gap: 9, background: "linear-gradient(180deg,#fb8b3c,#ea580c)", color: "#fff", border: "none", borderRadius: 14, minHeight: 56, fontSize: 16.5, fontWeight: 800, boxShadow: "0 2px 6px rgba(234,88,12,.25), 0 8px 20px rgba(234,88,12,.18)" }}><RunIcon size={21} color="#fff" />{d ? "Resume Run, " + dist(d.track.distanceM, props.units) : "Start Run"}</button>
       {!d && props.onLog && <button onClick={props.onLog} style={Object.assign({}, ghostBtn, { width: "auto", flex: "0 0 38%", minHeight: 56 })}>Log a Run</button>}
+    </div>
+  );
+}
+
+// ─── Apple Health ───
+function HealthRuns(props) {
+  const { runs, units } = props;
+  return (
+    <div style={cardStyle}>
+      <div style={h2}>{runs.length === 1 ? "New Run From Apple Health" : runs.length + " New Runs From Apple Health"}</div>
+      <p style={Object.assign({}, body, { margin: "4px 0 6px" })}>Say how it felt so your coach can use it.</p>
+      {runs.map((r) => (
+        <div key={r.healthId} style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 0", borderTop: "1px solid #f3f4f6" }}>
+          <span style={{ flex: 1, minWidth: 0 }}>
+            <span style={{ display: "block", fontSize: 15, fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>{dist(r.distanceM, units)} <span style={{ color: FAINT, fontWeight: 600 }}>in {formatClock(r.durationS)}</span></span>
+            <span style={{ display: "block", fontSize: 12.5, color: FAINT, marginTop: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{prettyDate(r.date, true)} · {r.device}</span>
+          </span>
+          <button onClick={() => props.onSkip(r)} style={{ background: "none", border: "none", color: MUTED, fontSize: 14, fontWeight: 700, minHeight: 44, padding: "0 8px" }}>Skip</button>
+          <button onClick={() => props.onAdd(r)} style={{ background: ACCENT, color: "#fff", border: "none", borderRadius: 12, fontSize: 14, fontWeight: 700, minHeight: 44, padding: "0 16px", whiteSpace: "nowrap" }}>Add Run</button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function HealthOffer(props) {
+  const [, setHidden] = useState(false);
+  const h = healthState(props.userId);
+  if (h.on || h.hidden) return null;
+  return (
+    <div style={cardStyle}>
+      <div style={h2}>Run With an Apple Watch?</div>
+      <p style={Object.assign({}, body, { margin: "4px 0 14px" })}>Connect Apple Health and your watch runs show up here.</p>
+      <Grid>
+        <button onClick={() => { hideHealthOffer(props.userId); setHidden(true); }} style={ghostBtn}>Not Now</button>
+        <button onClick={props.onOpen} style={Object.assign({}, ghostBtn, { background: ACCENT, color: "#fff", borderColor: ACCENT })}>Connect</button>
+      </Grid>
     </div>
   );
 }
@@ -585,7 +638,7 @@ function LogRunSheet(props) {
   const { units, today, sessions } = props;
   const planned = props.session;
   const rec = props.recorded;
-  const [date, setDate] = useState(!rec && planned && planned.date <= today ? planned.date : today);
+  const [date, setDate] = useState(rec && rec.date ? rec.date : !rec && planned && planned.date <= today ? planned.date : today);
   const [distance, setDistance] = useState(rec ? (rec.distanceM / 1000 / (units === "mi" ? KM_PER_MI : 1)).toFixed(2) : planned && planned.distance_m && planned.type !== "race" ? String(Math.round((units === "mi" ? planned.distance_m / 1000 / KM_PER_MI : planned.distance_m / 1000) * 100) / 100) : planned && planned.type === "race" ? String(Math.round((units === "mi" ? planned.distance_m / 1000 / KM_PER_MI : planned.distance_m / 1000) * 100) / 100) : "");
   const [time, setTime] = useState(rec ? { h: rec.durationS >= 3600 ? String(Math.floor(rec.durationS / 3600)) : "", m: String(Math.floor((rec.durationS % 3600) / 60)), s: String(rec.durationS % 60).padStart(2, "0") } : { h: "", m: "", s: "" });
   const [rpe, setRpe] = useState(null);
@@ -621,7 +674,7 @@ function LogRunSheet(props) {
     setSaving(true);
     try {
       await props.onSave({
-        source: rec ? "gps" : "manual", route: rec ? rec.route : null, splits: rec ? rec.splits : null, climbM: rec ? rec.climbM : null,
+        source: rec ? rec.source || "gps" : "manual", startedAt: rec ? rec.startedAt : null, healthId: rec ? rec.healthId : null, avgHr: rec ? rec.avgHr : null, device: rec ? rec.device : null, route: rec ? rec.route : null, splits: rec ? rec.splits : null, climbM: rec ? rec.climbM : null,
         date, distanceM: Math.round(distanceM), durationS, rpe, pain, notes: notes.trim(), isRace,
         workPaceSPerKm: quality && wp > 0 ? (units === "mi" ? wp / KM_PER_MI : wp) : null,
       }, match ? match.id : null);

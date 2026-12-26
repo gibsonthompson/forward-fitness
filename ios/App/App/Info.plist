@@ -75,6 +75,10 @@
 	</dict>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>ForwardFit uses your location to record the distance, pace and route of your runs, even with your phone locked, and to suggest nearby places, like your gym, when you add one to a workout you share.</string>
+	<key>NSHealthShareUsageDescription</key>
+	<string>ForwardFit reads your runs from Apple Health, with their distance, route and heart rate, so runs from your Apple Watch count toward your training plan.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>ForwardFit saves your lifting workouts and runs to Apple Health, so they count toward your Activity rings.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>ForwardFit uses the camera when you take a photo of a meal to estimate its calories, or a profile photo.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>

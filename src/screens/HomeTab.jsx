@@ -61,7 +61,7 @@ export default function HomeTab(props) {
   const now = new Date();
   const [running, setRunning] = useState(null);
   const [food, setFood] = useState(null);
-  useEffect(() => { let on = true; loadRunning().then((r) => { if (on) setRunning(r); }).catch(() => {}); return () => { on = false; }; }, []);
+  useEffect(() => { let on = true; loadRunning().then((r) => { if (on) setRunning(r); }).catch(() => {}); return () => { on = false; }; }, [props.runVersion]);
   useEffect(() => { let on = true; loadFood(today).then((r) => { if (on) setFood(r); }).catch(() => {}); return () => { on = false; }; }, [version, today]);
 
   const day = (now.getDay() + 6) % 7;
@@ -118,6 +118,13 @@ export default function HomeTab(props) {
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 26 }}>
         {rest.map((a) => <SmallCard key={a} area={a} {...small[a]} onOpen={() => go(a === "lift" ? "workout" : a)} />)}
       </div>
+
+      {props.healthRuns.length > 0 && (
+        <button onClick={() => go("run")} style={Object.assign({}, cardStyle, { width: "100%", textAlign: "left", display: "flex", alignItems: "center", gap: 12, marginBottom: 26, color: INK })}>
+          <span style={{ flex: 1 }}><span style={{ display: "block", fontSize: 15.5, fontWeight: 800 }}>{props.healthRuns.length === 1 ? "New Run, " + dist(props.healthRuns[0].distanceM) : props.healthRuns.length + " New Runs"}</span><span style={{ display: "block", fontSize: 13.5, color: MUTED, marginTop: 2, lineHeight: 1.4 }}>Tell your coach how it felt.</span></span>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#c7ccd4" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M9 18l6-6-6-6" /></svg>
+        </button>
+      )}
 
       {!profile.goals && props.onGoals && (
         <button onClick={props.onGoals} style={Object.assign({}, cardStyle, { width: "100%", textAlign: "left", display: "flex", alignItems: "center", gap: 12, marginBottom: 26, color: INK })}>

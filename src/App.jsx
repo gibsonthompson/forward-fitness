@@ -33,6 +33,8 @@ import { workSets, bestSet, getLast, toggleSet, nextSet, cleanExercises } from "
 import { restSecondsFrom, newRest, restLeft, adjustedRest, saveRest, loadRest } from "./lib/rest";
 import { readLocal, writeLocal, clearLocal, claimOldData, hasDraft, signInName, signOutNotice } from "./lib/localData";
 import { flushPending, pendingSessions } from "./services/stopwatch";
+import { HAS_HEALTH, healthState, checkHealth, saveLiftToHealth, removeFromHealth } from "./services/health";
+import HealthSheet from "./screens/HealthSheet";
 import { shareImage, saveImage } from "./services/shareImage";
 
 installViewportVars();
@@ -543,6 +545,23 @@ function Main(props) {
     });
     return stop;
   }, [USER_ID]);
+  // Runs from the watch or other apps, checked when the app opens and each time they come back.
+  const [healthRuns, setHealthRuns] = useState([]); // waiting for how they felt
+  const [runVersion, setRunVersion] = useState(0); // goes up when runs were added outside the Run tab
+  async function lookForRuns() {
+    if (loadRunDraft(USER_ID)) return null; // this phone is recording, and the watch may be too
+    const r = await checkHealth(USER_ID);
+    setHealthRuns(r.waiting);
+    if (r.added) setRunVersion((v) => v + 1);
+    return r;
+  }
+  useEffect(() => {
+    if (!HAS_HEALTH) return;
+    const look = () => { if (document.visibilityState === "visible") lookForRuns().catch((e) => console.warn("health", e)); };
+    look();
+    document.addEventListener("visibilitychange", look);
+    return () => document.removeEventListener("visibilitychange", look);
+  }, [USER_ID]);
   async function startRest(seconds) {
     const r = newRest(seconds, Date.now());
     setRest(r);
@@ -651,6 +670,7 @@ function Main(props) {
       const res = await supabase.from("iron_workouts").delete().eq("id", id);
       if (res.error) throw res.error;
       setWorkouts((prev) => prev.filter((w) => w.id !== id));
+      removeFromHealth(USER_ID, id);
       flash("Workout deleted");
     } catch (e) { flash("Delete failed", "err"); }
   }
@@ -849,14 +869,14 @@ function Main(props) {
       </header>
 
       <div style={{ padding: "16px 20px" }}>
-        {tab === "home" && <HomeTab profile={profile} workouts={workouts} splits={currentSplits} weekSchedule={profile.weekSchedule || []} draft={draftSummary(USER_ID, currentSplits)} runDraft={loadRunDraft(USER_ID)} capture={capture} version={foodVersion} social={social} go={go} onGoals={dbOk ? () => setSetup("edit") : null} />}
+        {tab === "home" && <HomeTab profile={profile} workouts={workouts} splits={currentSplits} weekSchedule={profile.weekSchedule || []} draft={draftSummary(USER_ID, currentSplits)} runDraft={loadRunDraft(USER_ID)} capture={capture} version={foodVersion} runVersion={runVersion} healthRuns={healthRuns} social={social} go={go} onGoals={dbOk ? () => setSetup("edit") : null} />}
         {tab === "workout" && <WorkoutTab key={draftVersion} intent={intent} onIntentDone={() => setIntent(null)} onTimer={() => go("timer")} onAddSplit={addSplit} onUpdateSplit={updateSplit} onApplyPlan={applyPlan} userId={USER_ID} workouts={workouts} onSave={saveWorkout} onUpdate={updateWorkout} onDelete={deleteWorkout} flash={flash} startRest={startRest} stopRest={stopRest} restSeconds={profile.restSeconds} onCreateExercise={addCustomExercise} splits={currentSplits} weekSchedule={profile.weekSchedule || []} onSaveSchedule={saveSchedule} onSyncSplit={syncSplitFromWorkout} profile={profile} onSaveProfile={updateProfile} onPost={social.createPost} />}
-        {tab === "run" && <RunTab userId={USER_ID} flash={flash} intent={intent} onIntentDone={() => setIntent(null)} onPost={social.createPost} autoPost={!!profile.autoPost} handle={(social.state.me && social.state.me.username) || profile.username} />}
+        {tab === "run" && <RunTab userId={USER_ID} version={runVersion} healthRuns={healthRuns} onHealthRun={(id) => setHealthRuns((l) => l.filter((r) => r.healthId !== id))} onSaved={(id) => { setHealthRuns((l) => l.filter((r) => r.healthId !== id)); if (HAS_HEALTH) lookForRuns().catch(() => {}); }} onHealth={() => setPanel("health")} weightLb={profile.heightIn ? profile.weight : null} flash={flash} intent={intent} onIntentDone={() => setIntent(null)} onPost={social.createPost} autoPost={!!profile.autoPost} handle={(social.state.me && social.state.me.username) || profile.username} />}
         {tab === "food" && <FoodTab profile={profile} capture={capture} version={foodVersion} flash={flash} onSaveProfile={updateProfile} onGoals={() => setSetup("edit")} />}
         {tab === "timer" && <StopwatchTab userId={USER_ID} flash={flash} />}
         {tab === "progress" && <ProgressTab workouts={workouts} weekSchedule={profile.weekSchedule || []} />}
         {tab === "coach" && <CoachTab userId={USER_ID} workouts={workouts} profile={profile} splits={currentSplits} weekSchedule={profile.weekSchedule || []} />}
-        {tab === "profile" && <ProfileTab login={props.login} profile={profile} workouts={workouts} weekSchedule={profile.weekSchedule || []} onSave={updateProfile} onSignOut={onSignOut} social={social} onGoals={() => setSetup("edit")} onSettings={() => setShowSettings(true)} onAlerts={() => setPanel("alerts")} onTimer={() => go("timer")} />}
+        {tab === "profile" && <ProfileTab login={props.login} profile={profile} workouts={workouts} weekSchedule={profile.weekSchedule || []} onSave={updateProfile} onSignOut={onSignOut} social={social} onGoals={() => setSetup("edit")} onSettings={() => setShowSettings(true)} onAlerts={() => setPanel("alerts")} onHealth={HAS_HEALTH ? () => setPanel("health") : null} healthOn={HAS_HEALTH && healthState(USER_ID).on} onTimer={() => go("timer")} />}
       </div>
 
       {rest && <RestBar rest={rest} onAdjust={adjustRest} onSkip={stopRest} onOver={restOver} />}
@@ -877,6 +897,7 @@ function Main(props) {
       <MealCapture ref={capture} profile={profile} flash={flash} onSaveProfile={updateProfile} onSaved={() => setFoodVersion((v) => v + 1)} />
       {panel === "notifications" && <NotificationsSheet social={social} autoPost={profile.autoPost} onAutoPost={(v) => updateProfile({ autoPost: v })} onOpen={openNote} onClose={() => setPanel(null)} />}
       {panel === "alerts" && <Sheet title="Notifications and Sharing" onClose={() => setPanel(null)}><NotificationSettings social={social} autoPost={profile.autoPost} onAutoPost={(v) => updateProfile({ autoPost: v })} /></Sheet>}
+      {panel === "health" && <HealthSheet userId={USER_ID} onCheck={lookForRuns} onClose={() => setPanel(null)} />}
       {panel === "friends" && <FriendsSheet social={social} onClose={() => setPanel(null)} />}
       {panel && panel.post && <PostSheet postId={panel.post} social={social} onClose={() => setPanel(null)} />}
       {setup && <Onboarding first={setup === "first"} answers={setupAnswers()} hasWorkouts={!!(profile.activeSplits || []).length} onDone={finishSetup} onSkip={skipSetup} />}
@@ -1102,6 +1123,7 @@ function WorkoutTab(props) {
     const { exercises, skipped } = cleanExercises(workout.exercises);
     if (!exercises.some((ex) => ex.sets.some((s) => s.reps > 0))) { flash("Log some reps first", "err"); return; }
     setSaving(true);
+    const finishedAt = Date.now();
     const cleaned = { date: workout.date, exercises };
     const ok = await onSave(cleaned, skipped);
     setSaving(false);
@@ -1122,8 +1144,9 @@ function WorkoutTab(props) {
         }
       }
     }
-    const durationSec = startedAt ? Math.round((Date.now() - startedAt) / 1000) : null;
+    const durationSec = startedAt ? Math.round((finishedAt - startedAt) / 1000) : null;
     const summary = buildShareSummary(cleaned, workouts, splits, activeSplitId, durationSec);
+    if (typeof ok === "string") saveLiftToHealth(USER_ID, { id: ok, name: summary.name, date: cleaned.date, startedAt, now: finishedAt, weightLb: props.profile.heightIn ? props.profile.weight : null });
     summary.prs = prsInWorkout(cleaned, workouts);
     summary.workoutId = typeof ok === "string" ? ok : null;
     setActiveSplitId(null);
@@ -2742,7 +2765,7 @@ function ProfileTab(props) {
       </div>
 
       <div style={Object.assign({}, cardStyle, { padding: "0 16px" })}>
-        {[["My Goals", (profile.goals || []).map(goalLabel).join(", ") || "Set what matters most to you", props.onGoals], ["Notifications and Sharing", "Choose what you hear about", props.onAlerts], ["Settings", "Body weight, rest timer, your workouts", props.onSettings], ["Timer", "Laps and past sessions", props.onTimer]].map(([l, sub, fn], i) => (
+        {[["My Goals", (profile.goals || []).map(goalLabel).join(", ") || "Set what matters most to you", props.onGoals], ["Notifications and Sharing", "Choose what you hear about", props.onAlerts], ["Settings", "Body weight, rest timer, your workouts", props.onSettings], props.onHealth && ["Apple Health", props.healthOn ? "Connected" : "Save workouts, bring in watch runs", props.onHealth], ["Timer", "Laps and past sessions", props.onTimer]].filter(Boolean).map(([l, sub, fn], i) => (
           <button key={l} onClick={fn} style={{ display: "flex", alignItems: "center", gap: 12, width: "100%", textAlign: "left", background: "none", border: "none", borderTop: i ? "1px solid #f3f4f6" : "none", padding: "13px 0", minHeight: 60, color: "#1a2332" }}>
             <span style={{ flex: 1, minWidth: 0 }}><span style={{ display: "block", fontSize: 15.5, fontWeight: 700 }}>{l}</span><span style={{ display: "block", fontSize: 13, color: "#6b7280", marginTop: 1 }}>{sub}</span></span>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#c7ccd4" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M9 18l6-6-6-6" /></svg>
