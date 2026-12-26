@@ -34,14 +34,28 @@ struct WorkoutButtons: View {
     }
 }
 
+struct WeightButton: View {
+    let key: String, by: Double, shades: Shades
+    var body: some View {
+        if #available(iOS 26.0, *) { Button(intent: QuickWeightIntent(key: key, by: by)) { StepLabel(plus: by > 0, shades: shades) } } else { Button(intent: WeightIntent(key: key, by: by)) { StepLabel(plus: by > 0, shades: shades) } }
+    }
+}
+
+struct RepsButton: View {
+    let key: String, by: Double, shades: Shades
+    var body: some View {
+        if #available(iOS 26.0, *) { Button(intent: QuickRepsIntent(key: key, by: by)) { StepLabel(plus: by > 0, shades: shades) } } else { Button(intent: RepsIntent(key: key, by: by)) { StepLabel(plus: by > 0, shades: shades) } }
+    }
+}
+
 struct WorkoutSteppers: View {
     let state: WorkoutAttributes.ContentState
     let shades: Shades
     var body: some View {
         if let key = state.key {
             HStack(spacing: 0) {
-                StepperRow(value: StepperRow<EmptyView, EmptyView>.number(state.weight), unit: "lb") { Button(intent: WeightIntent(key: key, by: -5)) { StepLabel(plus: false, shades: shades) } } plus: { Button(intent: WeightIntent(key: key, by: 5)) { StepLabel(plus: true, shades: shades) } }
-                StepperRow(value: state.reps.map { String(Int($0)) } ?? "–", unit: state.reps == 1 ? "rep" : "reps") { Button(intent: RepsIntent(key: key, by: -1)) { StepLabel(plus: false, shades: shades) } } plus: { Button(intent: RepsIntent(key: key, by: 1)) { StepLabel(plus: true, shades: shades) } }
+                StepperRow(value: StepperRow<EmptyView, EmptyView>.number(state.weight), unit: "lb") { WeightButton(key: key, by: -5, shades: shades) } plus: { WeightButton(key: key, by: 5, shades: shades) }
+                StepperRow(value: state.reps.map { String(Int($0)) } ?? "–", unit: state.reps == 1 ? "rep" : "reps") { RepsButton(key: key, by: -1, shades: shades) } plus: { RepsButton(key: key, by: 1, shades: shades) }
             }
             .buttonStyle(.plain)
         }
@@ -57,7 +71,7 @@ struct WorkoutLive: Widget {
                     AllDoneView(total: c.state.total, finished: c.state.finished) { WorkoutButtons(state: c.state, resting: false, shades: .light) }
                 } else {
                     WorkoutCardView(exercise: c.state.exercise, set: c.state.set, note: c.state.note, noteNow: c.state.noteNow) {
-                        Button(intent: RestSwitchIntent(on: !c.state.restOn)) { ClockLabel(startedAt: c.attributes.startedAt, restEndsAt: rest, restOn: c.state.restOn) }.buttonStyle(.plain)
+                        ClockLabel(startedAt: c.attributes.startedAt, restEndsAt: rest)
                     } steppers: {
                         WorkoutSteppers(state: c.state, shades: .light)
                     } buttons: {

@@ -557,7 +557,6 @@ function Main(props) {
         setDraftVersion((v) => v + 1);
       }
       if (r.finishedAt) { finishedAt = r.finishedAt; finish(); }
-      if (r.restOn != null) switchRest(r.restOn);
       if (r.restTouched) setRest(r.rest && r.rest.endsAt > Date.now() ? r.rest : null);
     });
     return () => { document.removeEventListener("visibilitychange", finish); stop(); };
@@ -579,7 +578,7 @@ function Main(props) {
     document.addEventListener("visibilitychange", look);
     return () => document.removeEventListener("visibilitychange", look);
   }, [USER_ID]);
-  // On or off, switched from the workout or the lock screen and kept on this phone. The length in Settings stays as it was.
+  // On or off, switched from the workout screen and kept on this phone. The length in Settings stays as it was.
   const [restPref, setRestPref] = useState(() => readLocal("ff-rest-on", USER_ID, null));
   const restOn = restPref == null ? profile.restSeconds > 0 : restPref;
   function switchRest(on) {

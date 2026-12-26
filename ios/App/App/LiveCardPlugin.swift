@@ -117,7 +117,6 @@ class LiveCardPlugin: CAPPlugin, CAPBridgedPlugin {
         run {
             guard var card = WorkoutCard.load(), card.owner == owner, card.waiting else { call.resolve(["taps": [], "edits": [], "restTouched": false]); return }
             var out: [String: Any] = ["taps": card.taps.map(self.js), "edits": card.edits.map(self.js), "restTouched": card.restTouched]
-            if card.restSwitched == true { out["restOn"] = card.restOn }
             if let at = card.finishedAt { out["finishedAt"] = at }
             if let r = card.rest { out["rest"] = ["endsAt": r.endsAt, "total": r.total] }
             card.taken()

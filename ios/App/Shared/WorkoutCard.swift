@@ -42,8 +42,7 @@ struct WorkoutCard: Codable, Equatable {
     var edits: [Tap] = [] // sets not done yet whose weight or reps were changed here
     var later: [String] = [] // exercises put off with "Do Later"
     var finishedAt: Double?
-    var restOff: Bool? // rests are switched off
-    var restSwitched: Bool? // switched here, and the page hasn't heard
+    var restOff: Bool? // switched off in the app
     var restTouched = false
     var lastTap = 0.0
 
@@ -66,7 +65,7 @@ struct WorkoutCard: Codable, Equatable {
     }
 
     /// Something was done here that the page hasn't heard about yet.
-    var waiting: Bool { return !taps.isEmpty || !edits.isEmpty || restTouched || restSwitched == true || finishedAt != nil }
+    var waiting: Bool { return !taps.isEmpty || !edits.isEmpty || restTouched || finishedAt != nil }
 
     /// A newer list from the page. Keeps what only the phone knows.
     mutating func carry(from old: WorkoutCard) {
@@ -87,19 +86,9 @@ struct WorkoutCard: Codable, Equatable {
         lastGroup = first.group
         lastWeight = first.weight
         done += 1
-        rest = restOn && restSeconds > 0 && !sets.isEmpty ? Rest(endsAt: now + restSeconds * 1000, total: restSeconds) : nil
+        rest = restOff != true && restSeconds > 0 && !sets.isEmpty ? Rest(endsAt: now + restSeconds * 1000, total: restSeconds) : nil
         restTouched = true
         return true
-    }
-
-    var restOn: Bool { return restOff != true }
-
-    /// Off ends the rest that's running. On starts with the next set.
-    mutating func switchRest(_ on: Bool) {
-        guard on != restOn else { return }
-        restOff = !on
-        restSwitched = true
-        if !on, rest != nil { skipRest() }
     }
 
     mutating func skipRest() {
@@ -170,7 +159,6 @@ struct WorkoutCard: Codable, Equatable {
         taps = []
         edits = []
         finishedAt = nil
-        restSwitched = nil
         restTouched = false
     }
 

@@ -28,11 +28,11 @@ export function endWorkoutCard() {
   LiveCard.end().catch(warn);
 }
 
-/** onTaps({ taps, edits, restTouched, rest, restOn?, finishedAt? }) for anything done on the lock screen, now and each time they come back. */
+/** onTaps({ taps, edits, restTouched, rest, finishedAt? }) for anything done on the lock screen, now and each time they come back. */
 export function watchCard(owner, onTaps) {
   if (!HAS_CARD) return () => {};
   // The phone hands taps over once, so they're always passed on, even if this watcher was just stopped.
-  const take = () => LiveCard.take({ owner }).then((r) => { if (r.taps.length || r.edits.length || r.restTouched || r.restOn != null || r.finishedAt) { last = ""; onTaps(r); } }).catch(warn);
+  const take = () => LiveCard.take({ owner }).then((r) => { if (r.taps.length || r.edits.length || r.restTouched || r.finishedAt) { last = ""; onTaps(r); } }).catch(warn);
   const visible = () => { if (document.visibilityState === "visible") take(); };
   const sub = LiveCard.addListener("tapped", take);
   document.addEventListener("visibilitychange", visible);

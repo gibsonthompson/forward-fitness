@@ -19,7 +19,6 @@ struct WorkoutAttributes: ActivityAttributes {
         var done: Int
         var total: Int
         var restEndsAt: Date?
-        var restOn: Bool
         var canPutOff: Bool
         var finished: Bool
     }
@@ -103,17 +102,40 @@ struct RepsIntent: LiveActivityIntent {
     }
 }
 
-@available(iOS 17.0, *)
-struct RestSwitchIntent: LiveActivityIntent {
-    static var title: LocalizedStringResource = "Turn Rest Timer On or Off"
-    static var isDiscoverable = false
-    static var authenticationPolicy: IntentAuthenticationPolicy = .alwaysAllowed
-    @Parameter(title: "On") var on: Bool
+// iOS keeps a LiveActivityIntent busy for up to 3 seconds after it runs, which made quick taps on
+// minus and plus crawl. From iOS 26 a plain intent can do the job without that. `.foreground(.dynamic)`
+// is what makes it run in the app instead of the extension. It never opens the app.
+@available(iOS 26.0, *)
+struct QuickWeightIntent: AppIntent {
+    static var title: LocalizedStringResource { "Change Weight" }
+    static var isDiscoverable: Bool { false }
+    static var authenticationPolicy: IntentAuthenticationPolicy { .alwaysAllowed }
+    static var supportedModes: IntentModes { [.background, .foreground(.dynamic)] }
+    @Parameter(title: "Set") var key: String
+    @Parameter(title: "By") var by: Double
     init() {}
-    init(on: Bool) { self.on = on }
+    init(key: String, by: Double) { self.key = key; self.by = by }
     func perform() async throws -> some IntentResult {
         #if !LIVE_EXTENSION
-        await LiveCards.change { $0.switchRest(on) }
+        await LiveCards.change { $0.addWeight(key, by) }
+        #endif
+        return .result()
+    }
+}
+
+@available(iOS 26.0, *)
+struct QuickRepsIntent: AppIntent {
+    static var title: LocalizedStringResource { "Change Reps" }
+    static var isDiscoverable: Bool { false }
+    static var authenticationPolicy: IntentAuthenticationPolicy { .alwaysAllowed }
+    static var supportedModes: IntentModes { [.background, .foreground(.dynamic)] }
+    @Parameter(title: "Set") var key: String
+    @Parameter(title: "By") var by: Double
+    init() {}
+    init(key: String, by: Double) { self.key = key; self.by = by }
+    func perform() async throws -> some IntentResult {
+        #if !LIVE_EXTENSION
+        await LiveCards.change { $0.addReps(key, by) }
         #endif
         return .result()
     }
@@ -174,18 +196,26 @@ enum LiveCards {
         if card != old { await tapped(card) }
     }
 
+    private static var telling: Task<Void, Never>?
+
+    /// The card first, because that's what they're looking at.
     private static func tapped(_ card: WorkoutCard) async {
         WorkoutCard.save(card)
-        setRestAlert(card)
         await show(card)
-        NotificationCenter.default.post(name: .liveCardTapped, object: nil) // in case the page is awake
+        setRestAlert(card)
+        // The page may be awake. Wait for a pause in the tapping, or it redraws the whole workout each time.
+        telling?.cancel()
+        telling = Task {
+            try? await Task.sleep(nanoseconds: 700_000_000)
+            if !Task.isCancelled { NotificationCenter.default.post(name: .liveCardTapped, object: nil) }
+        }
     }
 
     /// Starts the card, or updates the one that's up. Starting only works with the app open.
     static func show(_ card: WorkoutCard) async {
         let first = card.sets.first, note = card.note
         let rest = card.rest.map { Date(timeIntervalSince1970: $0.endsAt / 1000) }.flatMap { $0 > Date() ? $0 : nil }
-        let state = WorkoutAttributes.ContentState(key: first?.key, exercise: first?.exercise ?? "", set: first?.set ?? "", note: note?.text ?? "", noteNow: note?.now ?? false, weight: first?.weight ?? 0, reps: first?.reps, done: card.done, total: card.total, restEndsAt: rest, restOn: card.restOn, canPutOff: first != nil && card.canPutOff, finished: card.finishedAt != nil)
+        let state = WorkoutAttributes.ContentState(key: first?.key, exercise: first?.exercise ?? "", set: first?.set ?? "", note: note?.text ?? "", noteNow: note?.now ?? false, weight: first?.weight ?? 0, reps: first?.reps, done: card.done, total: card.total, restEndsAt: rest, canPutOff: first != nil && card.canPutOff, finished: card.finishedAt != nil)
         // iOS redraws the card when it goes stale, which is how it notices that the rest is over.
         let content = ActivityContent(state: state, staleDate: rest)
         let start = Date(timeIntervalSince1970: card.startedAt / 1000)
