@@ -12,6 +12,10 @@
     {
       "source": "/invite/:name",
       "destination": "/invite.html"
+    },
+    {
+      "source": "/privacy",
+      "destination": "/privacy.html"
     }
   ],
   "headers": [
