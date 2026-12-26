@@ -8,6 +8,12 @@
       "permanent": false
     }
   ],
+  "rewrites": [
+    {
+      "source": "/invite/:name",
+      "destination": "/invite.html"
+    }
+  ],
   "headers": [
     {
       "source": "/train/sw.js",

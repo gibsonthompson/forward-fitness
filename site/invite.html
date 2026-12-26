@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Train With Me on ForwardFit</title>
+<meta name="description" content="Log your lifts and runs, and see your friends' training." />
+<meta property="og:title" content="Train With Me on ForwardFit" />
+<meta property="og:description" content="Log your lifts and runs, and see your friends' training." />
+<meta property="og:image" content="https://forwardfitness.app/train/icons/icon-512.png" />
+<meta name="robots" content="noindex" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@125,800;125,900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="/styles.css" />
+<link rel="icon" href="/icons/icon-192.png" />
+<style>
+  body { background: radial-gradient(700px 460px at 50% -8%, rgba(43,124,240,.12), transparent 60%), var(--bg); min-height: 100svh; display: grid; place-items: center; }
+  main { width: 100%; max-width: 460px; padding: calc(32px + env(safe-area-inset-top)) var(--gutter) calc(32px + env(safe-area-inset-bottom)); text-align: center; }
+  .face { width: 84px; height: 84px; border-radius: 50%; background: var(--navy); color: #fff; font-size: 36px; font-weight: 800; display: grid; place-items: center; margin: 0 auto 22px; box-shadow: var(--shadow-md); }
+  h1 { font-size: clamp(28px, 7.6vw, 38px); line-height: 1.05; overflow-wrap: anywhere; }
+  .lead { margin: 14px auto 28px; }
+  .btn { width: 100%; }
+  .btn + .btn { margin-top: 12px; }
+  .tip { text-wrap: balance; color: var(--muted); font-size: 14px; margin: 22px 0 0; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<main>
+  <div class="face" id="face" aria-hidden="true">F</div>
+  <h1 class="display" id="title">Train With Your Friends</h1>
+  <p class="lead">Log your lifts and runs, and see each other's training on ForwardFit.</p>
+  <a class="btn btn-primary" href="/onboarding.html">Create Your Account</a>
+  <a class="btn btn-light" href="/train/">I Already Have an Account</a>
+  <p class="tip" id="tip" hidden></p>
+</main>
+<script>
+  // The app reads ff-invite after sign-in (src/lib/invite.js) and offers to add this person.
+  (function () {
+    var from = "";
+    try { from = decodeURIComponent(location.pathname.split("/")[2] || ""); } catch (e) {}
+    from = from.toLowerCase().replace(/[^a-z0-9._-]/g, "").slice(0, 40);
+    if (from.length < 3) return;
+    document.getElementById("face").textContent = from.charAt(0).toUpperCase();
+    document.getElementById("title").textContent = "@" + from + " Invited You to Train";
+    var tip = document.getElementById("tip");
+    tip.textContent = "Already have the iPhone app? Open it, tap Add Friends and search for @" + from + ".";
+    tip.hidden = false;
+    try { localStorage.setItem("ff-invite", JSON.stringify({ from: from, at: Date.now() })); } catch (e) {}
+  })();
+</script>
+</body>
+</html>

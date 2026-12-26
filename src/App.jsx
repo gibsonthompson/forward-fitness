@@ -11,6 +11,7 @@ import { goalLabel, needsOnboarding, fromWebsite } from "./lib/onboarding";
 import { Sheet, Spinner, ghostBtn } from "./ui/form";
 import { useSocial } from "./services/useSocial";
 import { foodCoachContext } from "./services/food";
+import { takeInvite } from "./lib/invite";
 import { Avatar, FriendsSheet, PostSheet, NotificationSettings, NotificationsSheet } from "./screens/Social";
 import Onboarding from "./screens/Onboarding";
 import HomeTab from "./screens/HomeTab";
@@ -445,7 +446,7 @@ function AuthScreen() {
     <div style={{ minHeight: "100vh", background: "#f5f7fa", display: "flex", alignItems: "center", justifyContent: "center", padding: 24, fontFamily: "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif", color: "#1a2332" }}>
       <style>{"*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}body{margin:0;background:#f5f7fa}input{font-family:inherit;font-size:16px!important}button{font-family:inherit;-webkit-appearance:none;cursor:pointer}"}</style>
       <div style={{ width: "100%", maxWidth: 380 }}>
-        <h1 style={{ fontSize: 28, fontWeight: 700, textAlign: "center", marginBottom: 4 }}>Forward<span style={{ color: "#1a73e8" }}>Fitness</span></h1>
+        <h1 style={{ fontSize: 28, fontWeight: 700, textAlign: "center", marginBottom: 4 }}>Forward<span style={{ color: "#1a73e8" }}>Fit</span></h1>
         <p style={{ textAlign: "center", color: "#9ca3af", fontSize: 14, marginBottom: 28 }}>{mode === "signup" ? "Create your account" : "Sign in to your training log"}</p>
 
         <div style={{ background: "#fff", border: "1px solid #eaeef3", borderRadius: 16, padding: 20 }}>
@@ -775,6 +776,13 @@ function Main(props) {
       sex: p.sex, age: p.age, heightIn: p.heightIn, weight: p.heightIn ? p.weight : null,
     };
   }
+  // Came from a friend's invite link: offer to add them, after any setup is finished.
+  useEffect(() => {
+    if (loading || setup || !social.state.loaded) return;
+    const from = takeInvite();
+    if (from) social.offerInvite(from);
+  }, [loading, setup, social.state.loaded]);
+
   function openNote(n) {
     if (n.post_id) { setPanel({ post: n.post_id }); return; }
     setPanel("friends");
@@ -801,7 +809,7 @@ function Main(props) {
           <button onClick={() => go(lastMain.current)} style={{ display: "flex", alignItems: "center", gap: 6, background: "none", border: "none", padding: 0, minHeight: 44, marginLeft: -8, color: "#1a2332", fontSize: 18, fontWeight: 700 }}>
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#1a73e8" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6" /></svg>{SUB_TABS[tab]}
           </button>
-        ) : <h1 style={{ fontSize: 20, fontWeight: 700, margin: 0 }}>Forward<span style={{ color: "#1a73e8" }}>Fitness</span></h1>}
+        ) : <h1 style={{ fontSize: 20, fontWeight: 700, margin: 0 }}>Forward<span style={{ color: "#1a73e8" }}>Fit</span></h1>}
         <div style={{ display: "flex", alignItems: "center", gap: 2 }}>
           {!dbOk && <span style={{ fontSize: 11, color: "#dc2626", fontWeight: 600, marginRight: 4 }}>Offline</span>}
           <button onClick={() => go("coach")} aria-label="Coach" style={Object.assign({}, headBtn, tab === "coach" ? { color: "#1a73e8" } : null)}>
@@ -2671,9 +2679,9 @@ function ProfileTab(props) {
   return (
     <div>
       <div style={{ display: "flex", flexDirection: "column", alignItems: "center", padding: "8px 0 20px" }}>
-        <button onClick={pickPhoto} aria-label="Change photo" style={{ position: "relative", width: 104, height: 104, borderRadius: "50%", border: "none", padding: 0, background: "#1a2332", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden", boxShadow: "0 6px 20px rgba(16,24,40,.18)" }}>
-          {profile.avatar ? <img src={profile.avatar} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <span style={{ fontSize: 42, fontWeight: 800, color: "#fff" }}>{initial}</span>}
-          <span style={{ position: "absolute", right: 4, bottom: 4, width: 30, height: 30, borderRadius: "50%", background: "#1a73e8", border: "3px solid #f5f7fa", display: "flex", alignItems: "center", justifyContent: "center" }}>
+        <button onClick={pickPhoto} aria-label="Change photo" style={{ position: "relative", width: 104, height: 104, borderRadius: "50%", border: "none", padding: 0, background: "#1a2332", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 6px 20px rgba(16,24,40,.18)" }}>
+          {profile.avatar ? <img src={profile.avatar} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: "50%" }} /> : <span style={{ fontSize: 42, fontWeight: 800, color: "#fff" }}>{initial}</span>}
+          <span style={{ position: "absolute", right: -2, bottom: -2, width: 36, height: 36, borderRadius: "50%", background: "#1a73e8", border: "3px solid #f5f7fa", display: "flex", alignItems: "center", justifyContent: "center" }}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" /><circle cx="12" cy="13" r="4" /></svg>
           </span>
         </button>
@@ -2711,7 +2719,10 @@ function ProfileTab(props) {
             {st.friends.slice(0, 7).map((f, i) => <div key={f.id} style={{ marginLeft: i ? -10 : 0 }}><Avatar person={f} size={36} ring /></div>)}
             {st.friends.length > 7 && <span style={{ marginLeft: 8, fontSize: 13, fontWeight: 700, color: "#6b7280" }}>+{st.friends.length - 7}</span>}
           </div>
-          <button onClick={() => setManage(true)} style={{ width: "100%", background: "#f0f5ff", color: "#1a73e8", border: "1px solid #dbe9fd", borderRadius: 12, padding: "12px", fontSize: 14, fontWeight: 700, minHeight: 46 }}>{st.incoming.length ? "Review Requests" : "Find Friends"}</button>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+            <button onClick={() => setManage(true)} style={{ background: "#f0f5ff", color: "#1a73e8", border: "1px solid #dbe9fd", borderRadius: 12, padding: "12px 6px", fontSize: 14, fontWeight: 700, minHeight: 46 }}>{st.incoming.length ? "Review Requests" : "Find Friends"}</button>
+            <button onClick={social.invite} disabled={!handle} style={{ background: handle ? "#1a73e8" : "#c7d6f0", color: "#fff", border: "none", borderRadius: 12, padding: "12px 6px", fontSize: 14, fontWeight: 700, minHeight: 46 }}>Invite Friends</button>
+          </div>
         </div>
 
         <div style={Object.assign({}, cardStyle, { marginBottom: 0 })}>
@@ -2832,7 +2843,7 @@ function WorkoutShareModal(props) {
         text("FORWARD FITNESS", PAD + (logo ? ls + 22 : 0), 120, 34, "800", "#fff", "left");
         const avY = 192, av = 88;
         if (avatar) { ctx.save(); ctx.beginPath(); ctx.arc(PAD + av / 2, avY + av / 2, av / 2, 0, Math.PI * 2); ctx.clip(); ctx.drawImage(avatar, PAD, avY, av, av); ctx.restore(); }
-        text(profile.username ? "@" + profile.username : "Forward Fitness", PAD + (avatar ? av + 22 : 0), avY + av / 2 + 14, 40, "700", "#fff", "left");
+        text(profile.username ? "@" + profile.username : "ForwardFit", PAD + (avatar ? av + 22 : 0), avY + av / 2 + 14, 40, "700", "#fff", "left");
         text(data.name.toUpperCase(), PAD, 470, 92, "800", "#fff", "left");
         let sub = prettyDate(data.date);
         if (cfg.duration && durText) sub += "   ·   " + durText;
@@ -2925,7 +2936,7 @@ function WorkoutShareModal(props) {
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 12 }}>
               {profile.avatar && <img src={profile.avatar} alt="" style={{ width: 34, height: 34, borderRadius: "50%", objectFit: "cover" }} />}
-              <span style={{ fontSize: 15, fontWeight: 700 }}>{profile.username ? "@" + profile.username : "Forward Fitness"}</span>
+              <span style={{ fontSize: 15, fontWeight: 700 }}>{profile.username ? "@" + profile.username : "ForwardFit"}</span>
             </div>
             <div style={{ fontSize: 30, fontWeight: 800, marginTop: 16, lineHeight: 1.05 }}>{data.name}</div>
             <div style={{ fontSize: 13, opacity: 0.85, marginTop: 4 }}>{prettyDate(data.date)}{cfg.duration && durText ? "   ·   " + durText : ""}</div>

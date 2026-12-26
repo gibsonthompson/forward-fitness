@@ -4,6 +4,8 @@ import { useState, useEffect, useRef } from "react";
 import { supabase } from "../supabaseClient";
 import { appConfirm } from "../ui/confirm";
 import { cleanUsername } from "../lib/username";
+import { inviteUrl } from "../lib/invite";
+import { shareLink } from "./shareLink";
 
 const PREF_KEYS = ["friend_workouts", "friend_runs", "likes", "comments", "friend_requests"];
 const DEFAULT_PREFS = { friend_workouts: true, friend_runs: true, likes: true, comments: true, friend_requests: true };
@@ -90,6 +92,25 @@ export function useSocial({ userId: USER_ID, login, flash, profile, updateProfil
     flash("Request sent to @" + found.data.username);
     await loadSocial();
     return true;
+  }
+
+  /** Share your own invite link. */
+  async function invite() {
+    const name = (socialRef.current.me && socialRef.current.me.username) || profile.username;
+    if (!name) { flash("Add a username first, then invite friends", "err"); return; }
+    try {
+      const out = await shareLink({ title: "ForwardFit", text: "Train with me on ForwardFit. I'm @" + name + ".", url: inviteUrl(name) });
+      if (out === "copied") flash("Invite link copied");
+    } catch (e) { flash("Couldn't share the link. Friends can add you with @" + name, "err"); }
+  }
+
+  /** They opened someone's invite link before signing in. */
+  async function offerInvite(from) {
+    const s = socialRef.current;
+    const known = s.friends.concat(s.outgoing.map((r) => r.person), s.me ? [s.me] : []);
+    if (known.some((p) => p.username === from)) return;
+    const yes = await appConfirm({ title: "Add @" + from + "?", message: "They invited you. Once you're friends, you'll see each other's posted workouts and runs.", confirmLabel: "Add Friend" });
+    if (yes) await sendFriendRequest(from);
   }
 
   async function acceptRequest(id) {
@@ -278,7 +299,7 @@ export function useSocial({ userId: USER_ID, login, flash, profile, updateProfil
 
   return {
     state: socialState, feed, notes, prefs, unread: notes.list.filter((n) => !n.read_at).length,
-    ensurePublicProfile, loadSocial, loadFeed, loadPost, searchUsers, sendFriendRequest, acceptRequest, removeFriendship,
+    ensurePublicProfile, loadSocial, loadFeed, loadPost, searchUsers, invite, offerInvite, sendFriendRequest, acceptRequest, removeFriendship,
     createPost, toggleLike, deletePost, addComment, deleteComment, setHandle, loadNotes, markNotesRead, loadPrefs, savePref,
   };
 }

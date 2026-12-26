@@ -53,6 +53,10 @@ export function FriendsFeed(props) {
         <div style={Object.assign({}, cardStyle, { padding: 26, textAlign: "center" })}>
           <div style={{ fontSize: 17, fontWeight: 800 }}>Your Feed Is Quiet</div>
           <p style={{ fontSize: 14, color: "#6b7280", lineHeight: 1.5, margin: "8px 0 0" }}>{st.friends.length ? "When you or your friends post a workout or a run, it shows up here." : "Add friends by username, then post your workouts and runs to see each other's training here."}</p>
+          <button onClick={social.invite} style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, background: "#f0f5ff", color: "#1a73e8", border: "1px solid #dbe9fd", borderRadius: 12, padding: "12px", fontSize: 14.5, fontWeight: 700, minHeight: 48, marginTop: 16 }}>
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round"><path d="M12 15V3M8 7l4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" /></svg>
+          Share Invite Link
+        </button>
         </div>
       )}
       {feed.posts.map((p) => <PostCard key={p.id} post={p} social={social} onOpen={() => setOpen(p.id)} />)}
@@ -199,6 +203,10 @@ export function FriendsSheet(props) {
           <span style={{ position: "absolute", left: 14, top: "50%", transform: "translateY(-50%)", fontSize: 16, fontWeight: 600, color: "#9ca3af" }}>@</span>
           <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by username" autoCapitalize="none" autoCorrect="off" style={Object.assign({}, fieldStyle, { paddingLeft: 30 })} />
         </div>
+        <button onClick={social.invite} style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, background: "#f0f5ff", color: "#1a73e8", border: "1px solid #dbe9fd", borderRadius: 12, padding: "12px", fontSize: 14.5, fontWeight: 700, minHeight: 48, marginBottom: 14, flexShrink: 0 }}>
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round"><path d="M12 15V3M8 7l4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" /></svg>
+          Share Invite Link
+        </button>
         <div style={{ flex: 1, overflowY: "auto" }}>
           {cleanUsername(q).length >= 2 && (
             <div style={{ marginBottom: 16 }}>
@@ -229,7 +237,7 @@ export function FriendsSheet(props) {
 
           <div style={{ marginBottom: 16 }}>
             <div style={labelStyle}>Your Friends ({st.friends.length})</div>
-            {st.friends.length === 0 && <p style={{ fontSize: 13.5, color: "#9ca3af", margin: 0 }}>Search a username above to send a request. Your username is @{st.me ? st.me.username : "..."}, share it so friends can find you.</p>}
+            {st.friends.length === 0 && <p style={{ fontSize: 13.5, color: "#9ca3af", margin: 0 }}>Search a username above, or share your invite link. Your username is @{st.me ? st.me.username : "..."}.</p>}
             {st.friends.map((f) => (
               <div key={f.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: "1px solid #f3f4f6" }}>
                 <Avatar person={f} size={38} />
