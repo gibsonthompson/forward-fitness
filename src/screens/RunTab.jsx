@@ -785,7 +785,7 @@ function ResultSheet(props) {
   const route = useMemo(() => (r.run.route ? decodePolyline(r.run.route) : null), [r]);
   return (
     <Sheet title="Run Saved" onClose={props.onClose} footer={<button onClick={props.onClose} style={primaryBtn}>Done</button>}>
-      {route && route.length > 1 && <RouteMap points={route} still style={{ height: 200, borderRadius: 18, marginBottom: 12 }} />}
+      {route && route.length > 1 && <RouteMap snap points={route} still style={{ height: 200, borderRadius: 18, marginBottom: 12 }} />}
       <Grid>
         <div style={{ background: "#f7f9fc", borderRadius: 14, padding: "14px 16px" }}>
           <div style={{ fontSize: 12, color: FAINT, fontWeight: 600 }}>Distance</div>

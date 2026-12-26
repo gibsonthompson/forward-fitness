@@ -50,7 +50,7 @@ function FullMap(props) {
   useScrollLock(true);
   return (
     <div role="dialog" aria-label="Route map" style={{ position: "fixed", inset: 0, zIndex: 220, background: "#eef2f7" }}>
-      <RouteMap points={props.points} style={{ position: "absolute", inset: 0 }} />
+      <RouteMap snap points={props.points} style={{ position: "absolute", inset: 0 }} />
       <button onClick={props.onClose} aria-label="Close map" style={{ position: "absolute", top: "calc(12px + env(safe-area-inset-top))", left: 16, width: 44, height: 44, borderRadius: "50%", border: "none", background: "#fff", color: INK, fontSize: 17, boxShadow: "0 2px 8px rgba(0,0,0,.25)" }}>✕</button>
     </div>
   );
@@ -79,7 +79,7 @@ export default function RunDetail(props) {
     <Sheet title={props.title} onClose={props.onClose} footer={<div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}><button onClick={props.onDelete} style={Object.assign({}, ghostBtn, { color: "#dc2626" })}>Delete Run</button><button onClick={props.onShare} style={Object.assign({}, ghostBtn, { background: ACCENT, color: "#fff", borderColor: ACCENT })}>Share Run</button></div>}>
       {points && points.length > 1 && (
         <button onClick={() => setBig(true)} aria-label="Open map" style={{ display: "block", width: "100%", padding: 0, border: "none", borderRadius: 18, overflow: "hidden", marginBottom: 12 }}>
-          <RouteMap points={points} still style={{ height: 230 }} />
+          <RouteMap snap points={points} still style={{ height: 230 }} />
         </button>
       )}
       {big && <FullMap points={points} onClose={() => setBig(false)} />}

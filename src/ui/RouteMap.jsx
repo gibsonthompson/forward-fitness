@@ -2,9 +2,11 @@
 // signal, or a map service that's down, still shows the route. Streets come from openfreemap.org.
 import { useState, useEffect, useRef, useMemo } from "react";
 import { routePath } from "../lib/runTracker";
+import useStreets from "./useStreets";
 
 const STREETS = "https://tiles.openfreemap.org/styles/liberty"; // light on purpose: a dark map is hard to read in the sun
 const RETRY_MS = 20000;
+const LIVE_ZOOM = 16.8; // close enough to read the names of small streets
 let library = null;
 /**
  * The map code is large, so it only loads the first time a map is shown. The worker must stay "?url", which
@@ -21,6 +23,8 @@ function loadLibrary() {
 
 const feature = (type, coordinates) => ({ type: "Feature", properties: {}, geometry: { type, coordinates } });
 const spot = (p) => (p ? feature("Point", [p.lon, p.lat]) : { type: "FeatureCollection", features: [] });
+/** How far off the phone says it could be, drawn to scale. Hidden when it's too small to matter. */
+const halo = (p) => ["interpolate", ["exponential", 2], ["zoom"], 0, 0, 22, p && p.acc >= 10 ? (p.acc * 512 * 2 ** 22) / (40075016.7 * Math.cos((p.lat * Math.PI) / 180)) : 0];
 /** One line for each stretch, so nothing is drawn across a pause. */
 function lines(points) {
   const out = [];
@@ -34,15 +38,17 @@ function bounds(points) {
 
 /**
  * points: [{ lat, lon, brk? }]. here: the latest position, for a run in progress.
- * dark: the backdrop until the streets load. live: follow the runner. guide: a planned route to follow, in blue. pad: px hidden at the bottom. still: no dragging, for maps inside a page that scrolls.
+ * dark: the backdrop until the streets load. live: follow the runner. guide: a planned route to follow, in blue. pad: px hidden at the bottom. snap: draw it along the streets. onStreet(name or null): the street they're on. still: no dragging, for maps inside a page that scrolls.
  */
 export default function RouteMap(props) {
-  const { points, here, live, still, dark, empty, guide } = props;
+  const { here, live, still, dark, empty, guide } = props;
+  const streets = useStreets(props.points, here, !!props.snap);
+  const points = streets.line || props.points;
   const box = useRef(null), map = useRef(null), following = useRef(true);
   const [ready, setReady] = useState(false);
   const [moved, setMoved] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const last = here || (points && points[points.length - 1]) || null;
+  const last = streets.spot || here || (points && points[points.length - 1]) || null;
   const latest = useRef({}); latest.current = { points, last, guide };
   const running = !!(points && points.length);
   const canStart = !!last;
@@ -56,8 +62,8 @@ export default function RouteMap(props) {
       const now = latest.current;
       m = new lib.Map(Object.assign({
         container: box.current, style: STREETS, interactive: !still, attributionControl: { compact: true },
-        dragRotate: false, pitchWithRotate: false, touchPitch: false, maxZoom: 18,
-      }, live && !(now.guide && !(now.points && now.points.length)) ? { center: [now.last.lon, now.last.lat], zoom: 15.5 } : live ? { bounds: bounds(now.guide.concat([now.last])), fitBoundsOptions: { padding: 44, maxZoom: 16 } } : { bounds: bounds(now.points), fitBoundsOptions: { padding: 36, maxZoom: 16 } }));
+        dragRotate: false, pitchWithRotate: false, touchPitch: false, maxZoom: 19,
+      }, live && !(now.guide && !(now.points && now.points.length)) ? { center: [now.last.lon, now.last.lat], zoom: LIVE_ZOOM } : live ? { bounds: bounds(now.guide.concat([now.last])), fitBoundsOptions: { padding: 44, maxZoom: 16 } } : { bounds: bounds(now.points), fitBoundsOptions: { padding: 36, maxZoom: 16 } }));
       if (m.touchZoomRotate) m.touchZoomRotate.disableRotation();
       let loaded = false;
       m.on("error", () => { if (!loaded) again(); }); // a missing tile later on is fine
@@ -67,12 +73,15 @@ export default function RouteMap(props) {
         loaded = true; clearTimeout(retry);
         const cur = latest.current;
         const round = { "line-cap": "round", "line-join": "round" };
+        // Street names repeat more often, so the one they're on is nearly always readable.
+        if (live) for (const l of m.getStyle().layers) if (/^highway-name/.test(l.id)) m.setLayoutProperty(l.id, "symbol-spacing", 160);
         m.addSource("guide", { type: "geojson", data: lines(cur.guide || []) });
         m.addLayer({ id: "guide-edge", type: "line", source: "guide", layout: round, paint: { "line-color": "#ffffff", "line-width": 9 } });
         m.addLayer({ id: "guide", type: "line", source: "guide", layout: round, paint: { "line-color": "#1a73e8", "line-width": 5 } });
         m.addSource("route", { type: "geojson", data: lines(cur.points || []) });
         m.addSource("start", { type: "geojson", data: spot(cur.points && cur.points[0]) });
         m.addSource("end", { type: "geojson", data: spot(cur.last) });
+        if (live) m.addLayer({ id: "halo", type: "circle", source: "end", paint: { "circle-radius": halo(here), "circle-color": "#f97316", "circle-opacity": 0.14 } });
         m.addLayer({ id: "route-edge", type: "line", source: "route", layout: round, paint: { "line-color": "#ffffff", "line-width": 9 } });
         m.addLayer({ id: "route", type: "line", source: "route", layout: round, paint: { "line-color": "#f97316", "line-width": 5 } });
         m.addLayer({ id: "start", type: "circle", source: "start", paint: { "circle-radius": 5.5, "circle-color": "#22c55e", "circle-stroke-color": "#fff", "circle-stroke-width": 2 } });
@@ -93,15 +102,18 @@ export default function RouteMap(props) {
     m.getSource("route").setData(lines(points || []));
     m.getSource("start").setData(spot(points && points[0]));
     m.getSource("end").setData(spot(last));
-    if (live && last && following.current && (running || !guide)) m.easeTo(Object.assign({ center: [last.lon, last.lat], duration: 600 }, m.getZoom() < 14 ? { zoom: 15.5 } : null));
+    if (live) m.setPaintProperty("halo", "circle-radius", halo(here));
+    if (live && last && following.current && (running || !guide)) m.easeTo(Object.assign({ center: [last.lon, last.lat], duration: 600 }, m.getZoom() < 14 ? { zoom: LIVE_ZOOM } : null));
   }, [ready, points, last && last.lat, last && last.lon]);
 
+  useEffect(() => { if (props.onStreet) props.onStreet(streets.street); }, [streets.street]);
+
   // Another route was picked: show all of it.
-  useEffect(() => { if (ready && map.current && !live && points && points.length > 1) map.current.fitBounds(bounds(points), { padding: 36, maxZoom: 16, duration: 500 }); }, [points]);
+  useEffect(() => { if (ready && map.current && !live && points && points.length > 1) map.current.fitBounds(bounds(points), { padding: 36, maxZoom: 16, duration: 500 }); }, [props.points]);
 
   function center() {
     following.current = true; setMoved(false);
-    if (live) map.current.easeTo({ center: [last.lon, last.lat], zoom: 15.5 });
+    if (live) map.current.easeTo({ center: [last.lon, last.lat], zoom: LIVE_ZOOM });
     else map.current.fitBounds(bounds(points), { padding: 36, maxZoom: 16 });
   }
 

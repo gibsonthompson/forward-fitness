@@ -57,6 +57,7 @@ export default function LiveRun(props) {
   const [locked, setLocked] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const guide = (draft ? draft.guide : props.guide) || null; // a planned route: [{ lat, lon }]
+  const [street, setStreet] = useState(null);
   const [off, setOff] = useState(0); // fixes in a row away from it
   const [away, setAway] = useState(0); // seconds the phone was locked or the app was hidden
   const ref = useRef(track);
@@ -156,12 +157,13 @@ export default function LiveRun(props) {
     <div role="dialog" aria-label="Record a run" style={{ position: "fixed", inset: 0, zIndex: 180, background: "#eef2f7", color: INK, display: "flex", justifyContent: "center" }}>
       <div style={{ width: "100%", maxWidth: 520, display: "flex", flexDirection: "column", height: "100dvh", position: "relative" }}>
         <div style={{ flex: "1 1 0", minHeight: 150, position: "relative", display: "flex", marginBottom: -24 }}>
-          <RouteMap live pad={24} points={track ? track.points : null} guide={guide} here={here} centerTop="calc(68px + env(safe-area-inset-top))" empty={problem ? "" : track ? "Your route draws here as you move." : "Finding you on the map..."} style={{ flex: 1 }} />
+          <RouteMap live snap onStreet={setStreet} pad={24} points={track ? track.points : null} guide={guide} here={here} centerTop="calc(68px + env(safe-area-inset-top))" empty={problem ? "" : track ? "Your route draws here as you move." : "Finding you on the map..."} style={{ flex: 1 }} />
           <div style={{ position: "absolute", top: "calc(12px + env(safe-area-inset-top))", left: 14, right: 14, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, pointerEvents: "none" }}>
             <span style={pill}><span style={{ width: 9, height: 9, borderRadius: "50%", background: signal[1] }} />{signal[0]}</span>
             {!track && <button onClick={onClose} aria-label="Close" style={Object.assign({}, pill, { border: "none", width: 44, padding: 0, justifyContent: "center", fontSize: 17, pointerEvents: "auto" })}>✕</button>}
             {paused && <span style={Object.assign({}, pill, { background: "#fbbf24" })}>Paused</span>}
           </div>
+          {street && !astray && <div style={Object.assign({}, pill, { position: "absolute", left: 14, bottom: 38, maxWidth: "calc(100% - 84px)", minHeight: 38, pointerEvents: "none" })}><span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{street}</span></div>}
           {astray > 0 && <div role="alert" style={{ position: "absolute", left: 14, right: 14, bottom: 66, background: ACCENT, color: "#fff", borderRadius: 16, padding: "12px 16px", fontSize: 15, fontWeight: 700, textAlign: "center", boxShadow: lift }}>Off Route. It's {units === "mi" ? Math.round(astray * 3.28084 / 10) * 10 + " ft" : Math.round(astray / 5) * 5 + " m"} away.</div>}
         </div>
 

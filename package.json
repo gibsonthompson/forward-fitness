@@ -20,8 +20,10 @@
     "@capacitor/local-notifications": "^8.3.2",
     "@capacitor/push-notifications": "^8.1.4",
     "@capacitor/share": "^8.0.4",
+    "@mapbox/vector-tile": "^3.0.0",
     "@supabase/supabase-js": "^2.45.0",
     "maplibre-gl": "^6.23.1",
+    "pbf": "^5.2.1",
     "react": "^18.2.0",
     "react-dom": "^18.2.0"
   },
