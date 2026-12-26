@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { drawWidget, looksFor } from "../lib/shareWidget";
 import { shareImage } from "../services/shareImage";
+import SocialRow from "../ui/SocialRow";
 import { useNoZoom } from "../ui/confirm";
 import { Capacitor } from "@capacitor/core";
 
@@ -124,6 +125,16 @@ export default function ShareStudio(props) {
     try { pan.current = { x: 0.5, y: 0.5 }; setPhoto(await openPhoto(f)); }
     catch (err) { flash("That photo couldn't be opened. Try another one.", "err"); }
   }
+  async function socialParts() {
+    paint();
+    const parts = { image: await toBlob(canvas.current, "image/jpeg", 0.93), sticker: await toBlob(widget.canvas, "image/png") };
+    if (photo) {
+      const c = document.createElement("canvas"); c.width = W; c.height = SHAPES.story.h;
+      drawBackground(c.getContext("2d"), W, SHAPES.story.h, photo, pan.current);
+      parts.background = await toBlob(c, "image/jpeg", 0.9);
+    }
+    return parts;
+  }
   async function send(statsOnly) {
     if (busy) return; setBusy(true);
     try {
@@ -161,9 +172,10 @@ export default function ShareStudio(props) {
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
         <button onClick={() => camera.current.click()} style={btn}>Take Photo</button>
         <button onClick={() => library.current.click()} style={btn}>{photo ? "Change Photo" : "Choose Photo"}</button>
-        <button onClick={() => send(true)} disabled={busy} style={btn}>Share Stats Only</button>
+        <button onClick={() => send(true)} disabled={busy} style={btn}>Stats Only</button>
         <button onClick={() => send(false)} disabled={busy} style={Object.assign({}, btn, { background: "linear-gradient(180deg,#2b7cf0,#1a73e8)" })}>{busy ? "One Moment..." : Capacitor.isNativePlatform() ? "Share or Save" : "Share"}</button>
       </div>
+      <SocialRow dark getParts={socialParts} flash={flash} style={{ marginTop: 8 }} />
       {look === "route" && <div style={{ textAlign: "center", fontSize: 12.5, color: "rgba(255,255,255,.6)", marginTop: 10 }}>Your start and finish are left off the route.</div>}
     </div>, document.body);
 }

@@ -2,7 +2,7 @@
 // Save Image. The web uses the browser's share, or a download when there isn't one.
 import { Capacitor } from "@capacitor/core";
 
-const blobToBase64 = (blob) => new Promise((resolve, reject) => {
+export const blobToBase64 = (blob) => new Promise((resolve, reject) => {
   const r = new FileReader();
   r.onload = () => resolve(String(r.result).split(",")[1]);
   r.onerror = () => reject(r.error);

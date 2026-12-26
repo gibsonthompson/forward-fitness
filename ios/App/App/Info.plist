@@ -81,7 +81,15 @@
 	<string>ForwardFit saves your lifting workouts and runs to Apple Health, so they count toward your Activity rings.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>ForwardFit uses the camera when you take a photo of a meal to estimate its calories, or a profile photo.</string>
+	<key>MetaAppID</key>
+	<string></string>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>instagram</string>
+		<string>instagram-stories</string>
+		<string>facebook-stories</string>
+	</array>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>ForwardFit saves your workout image to your photos when you choose Save Image.</string>
+	<string>ForwardFit saves your workout picture to your photos when you choose Save Image or share it to Instagram.</string>
 </dict>
 </plist>

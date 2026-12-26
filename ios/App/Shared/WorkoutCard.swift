@@ -42,6 +42,7 @@ struct WorkoutCard: Codable, Equatable {
     var edits: [Tap] = [] // sets not done yet whose weight or reps were changed here
     var later: [String] = [] // exercises put off with "Do Later"
     var finishedAt: Double?
+    var ending: Bool? // asked to end, waiting for a yes
     var restOff: Bool? // switched off in the app
     var restTouched = false
     var lastTap = 0.0
@@ -71,14 +72,16 @@ struct WorkoutCard: Codable, Equatable {
     mutating func carry(from old: WorkoutCard) {
         rest = old.rest
         lastTap = old.lastTap
+        ending = old.ending
         later = old.later.filter { g in sets.contains { $0.group == g } }
         sortLater()
     }
 
     /// False when it isn't the set on show, or it's a second tap by accident.
     mutating func finish(_ key: String, now: Double) -> Bool {
-        guard let first = sets.first, first.key == key, now - lastTap > 1500 else { return false }
+        guard finishedAt == nil, let first = sets.first, first.key == key, now - lastTap > 1500 else { return false }
         lastTap = now
+        ending = nil
         sets.removeFirst()
         edits.removeAll { $0.key == key }
         taps.append(Tap(key: key, weight: first.weight, reps: first.reps))
@@ -89,6 +92,14 @@ struct WorkoutCard: Codable, Equatable {
         rest = restOff != true && restSeconds > 0 && !sets.isEmpty ? Rest(endsAt: now + restSeconds * 1000, total: restSeconds) : nil
         restTouched = true
         return true
+    }
+
+    /// Ends it with the sets done so far.
+    mutating func end(now: Double) {
+        guard finishedAt == nil else { return }
+        finishedAt = now
+        ending = nil
+        if rest != nil { skipRest() }
     }
 
     mutating func skipRest() {
@@ -130,6 +141,9 @@ struct WorkoutCard: Codable, Equatable {
     private mutating func sortLater() {
         sets = sets.filter { !later.contains($0.group) } + later.flatMap { g in sets.filter { $0.group == g } }
     }
+
+    /// For the alert after ending it here. Tapping it opens the app, which saves and offers to share.
+    var doneText: String { return "\(name), \(done) " + (done == 1 ? "set" : "sets") + ". Tap to save and share it." }
 
     static func lbs(_ n: Double) -> String { return (n == n.rounded() ? String(Int(n)) : String(n)) + " lb" }
 

@@ -199,6 +199,7 @@ class AppViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(RunLocationPlugin())
         bridge?.registerPluginInstance(LiveCardPlugin())
         bridge?.registerPluginInstance(HealthPlugin())
+        bridge?.registerPluginInstance(SocialPlugin())
         webView?.scrollView.showsVerticalScrollIndicator = false
         webView?.scrollView.showsHorizontalScrollIndicator = false
     }

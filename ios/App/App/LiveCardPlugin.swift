@@ -120,6 +120,7 @@ class LiveCardPlugin: CAPPlugin, CAPBridgedPlugin {
             if let at = card.finishedAt { out["finishedAt"] = at }
             if let r = card.rest { out["rest"] = ["endsAt": r.endsAt, "total": r.total] }
             card.taken()
+            UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ["2"]) // LiveCards.doneAlert
             WorkoutCard.save(card)
             call.resolve(out)
         }

@@ -4,14 +4,15 @@ import SwiftUI
 
 enum CardStyle {
     static let blue = Color(red: 0.10, green: 0.45, blue: 0.91)
+    static let red = Color(red: 0.86, green: 0.15, blue: 0.15)
     static let orange = Color(red: 0.92, green: 0.35, blue: 0.05)
 }
 
 /// The lock screen card is light. The Dynamic Island is always black.
 struct Shades {
-    let ink: Color, dim: Color, soft: Color, blue: Color, orange: Color
-    static let light = Shades(ink: Color(red: 0.10, green: 0.14, blue: 0.20), dim: Color(red: 0.36, green: 0.40, blue: 0.47), soft: Color(red: 0.93, green: 0.945, blue: 0.965), blue: CardStyle.blue, orange: Color(red: 0.76, green: 0.25, blue: 0.05))
-    static let dark = Shades(ink: .white, dim: .white.opacity(0.65), soft: .white.opacity(0.16), blue: Color(red: 0.36, green: 0.64, blue: 1), orange: Color(red: 1, green: 0.58, blue: 0.25))
+    let ink: Color, dim: Color, soft: Color, blue: Color, orange: Color, red: Color
+    static let light = Shades(ink: Color(red: 0.10, green: 0.14, blue: 0.20), dim: Color(red: 0.36, green: 0.40, blue: 0.47), soft: Color(red: 0.93, green: 0.945, blue: 0.965), blue: CardStyle.blue, orange: Color(red: 0.76, green: 0.25, blue: 0.05), red: CardStyle.red)
+    static let dark = Shades(ink: .white, dim: .white.opacity(0.65), soft: .white.opacity(0.16), blue: Color(red: 0.36, green: 0.64, blue: 1), orange: Color(red: 1, green: 0.58, blue: 0.25), red: Color(red: 1, green: 0.45, blue: 0.42))
 }
 
 /// Counts down by itself, with no help from the app.
@@ -75,13 +76,14 @@ struct ClockLabel: View {
 
 /// Every set is done.
 struct AllDoneView<Buttons: View>: View {
+    let done: Int
     let total: Int
     let finished: Bool
     @ViewBuilder let button: Buttons
     var body: some View {
         VStack(spacing: 8) {
-            Text(finished ? "Workout Finished" : "All \(total) Sets Done").font(.system(size: 20, weight: .bold))
-            if finished { Text("It saves when you next open ForwardFit.").font(.system(size: 14, weight: .medium)).foregroundStyle(Shades.light.dim) }
+            Text(finished ? (done > 0 ? "Workout Complete" : "Workout Ended") : "All \(total) Sets Done").font(.system(size: 20, weight: .bold))
+            if finished { Text(done > 0 ? "Open ForwardFit to save and share it." : "Nothing was logged.").font(.system(size: 14, weight: .medium)).foregroundStyle(Shades.light.dim) }
             button
         }
         .foregroundStyle(Shades.light.ink).frame(maxWidth: .infinity)

@@ -38,6 +38,7 @@ import { readLocal, writeLocal, clearLocal, claimOldData, hasDraft, signInName, 
 import { flushPending, pendingSessions } from "./services/stopwatch";
 import { HAS_HEALTH, healthState, checkHealth, saveLiftToHealth, removeFromHealth } from "./services/health";
 import HealthSheet from "./screens/HealthSheet";
+import SocialRow from "./ui/SocialRow";
 import { shareImage, saveImage } from "./services/shareImage";
 
 installViewportVars();
@@ -1167,7 +1168,10 @@ function WorkoutTab(props) {
     if (savingNow.current) return;
     if (workout.exercises.length === 0) return;
     const { exercises, skipped } = cleanExercises(workout.exercises);
-    if (!exercises.some((ex) => ex.sets.some((s) => s.reps > 0))) { flash("Log some reps first", "err"); return; }
+    if (!exercises.some((ex) => ex.sets.some((s) => s.reps > 0))) {
+      if (typeof at === "number") { clearWorkout(); flash("Workout ended. Nothing was logged."); return; } // ended on the lock screen
+      flash("Log some reps first", "err"); return;
+    }
     savingNow.current = true;
     setSaving(true);
     const finishedAt = typeof at === "number" ? at : Date.now(); // the time comes from the lock screen, or a click passes its event
@@ -1211,17 +1215,20 @@ function WorkoutTab(props) {
     setShareData(Object.assign(s, { prs: prsInWorkout(w, before), workoutId: w.id, past: true }));
   }
 
-  async function discardWorkout() {
-    const touched = workout.exercises.some((ex) => ex.sets.some((s) => (Number(s.reps) || 0) > 0 || (Number(s.weight) || 0) > 0 || s.done));
-    if (touched) {
-      const yes = await appConfirm({ title: "Discard workout?", message: "Sets you entered won't be saved.", confirmLabel: "Discard", cancelLabel: "Keep going", danger: true });
-      if (!yes) return;
-    }
+  function clearWorkout() {
     clearLocal("ff-draft", USER_ID);
     stopRest();
     setActiveSplitId(null);
     setStartedAt(null);
     setWorkout({ date: today(), exercises: [] });
+  }
+  const [ending, setEnding] = useState(false); // the End Workout sheet
+  const setsDone = workout.exercises.reduce((n, ex) => n + ex.sets.filter((s) => s.done || Number(s.reps) > 0).length, 0);
+  const setsLeft = workout.exercises.reduce((n, ex) => n + ex.sets.length, 0) - setsDone;
+  async function discardWorkout() {
+    if (setsDone && !(await appConfirm({ title: "Discard Workout?", message: "The sets you logged will be lost.", confirmLabel: "Discard", cancelLabel: "Keep Going", danger: true }))) return;
+    setEnding(false);
+    clearWorkout();
   }
 
   const inWorkoutIds = workout.exercises.map((e) => e.exerciseId);
@@ -1293,10 +1300,7 @@ function WorkoutTab(props) {
 
       {workout.exercises.length > 0 && (
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
-          <span style={{ flex: 1 }}><button onClick={discardWorkout} style={{ display: "flex", alignItems: "center", gap: 4, background: "none", border: "none", color: "#6b7280", fontSize: 14, fontWeight: 600, padding: "4px 0" }}>
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6" /></svg>
-            Discard
-          </button></span>
+          <span style={{ flex: 1 }}><button onClick={() => setEnding(true)} style={{ border: "none", borderRadius: 17, minHeight: 34, padding: "0 16px", fontSize: 13, fontWeight: 700, background: "#fef2f2", color: "#dc2626" }}>End</button></span>
           <span style={{ fontSize: 13, fontWeight: 700, color: "#1a2332", letterSpacing: ".02em", textTransform: "uppercase" }}>Active Workout</span>
           <span style={{ flex: 1, display: "flex", justifyContent: "flex-end" }}>
             <button role="switch" aria-checked={restOn} aria-label="Rest timer" onClick={() => props.onRestSwitch(!restOn)} style={{ display: "flex", alignItems: "center", gap: 5, border: "none", borderRadius: 17, minHeight: 34, padding: "0 11px", fontSize: 13, fontWeight: 700, whiteSpace: "nowrap", background: restOn ? "#e8f0fe" : "#eef1f5", color: restOn ? "#1a73e8" : "#6b7280" }}>
@@ -1305,6 +1309,17 @@ function WorkoutTab(props) {
             </button>
           </span>
         </div>
+      )}
+
+      {ending && workout.exercises.length > 0 && (
+        <Sheet title="End Workout" onClose={() => setEnding(false)}>
+          <p style={{ fontSize: 14.5, color: "#6b7280", margin: "0 0 16px", lineHeight: 1.5 }}>{setsDone === 0 ? "You haven't logged any sets yet." : setsDone + (setsDone === 1 ? " set" : " sets") + " logged." + (setsLeft ? " The other " + setsLeft + " won't be saved." : "")}</p>
+          {setsDone > 0 && <button onClick={() => { setEnding(false); finishWorkout(); }} style={Object.assign({}, primaryBtn, { marginBottom: 10 })}>End and Save</button>}
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+            <button onClick={discardWorkout} style={Object.assign({}, ghostBtn, { color: "#dc2626" })}>Discard</button>
+            <button onClick={() => setEnding(false)} style={ghostBtn}>Keep Going</button>
+          </div>
+        </Sheet>
       )}
 
       {workout.exercises.map((ex, exIdx) => (
@@ -1337,7 +1352,7 @@ function WorkoutTab(props) {
       )}
 
       {workout.exercises.length > 0 && (
-        <button onClick={finishWorkout} disabled={saving} style={Object.assign({}, primaryBtn, { marginBottom: 24, opacity: saving ? 0.75 : 1 })}>{saving ? "Saving..." : "Save Workout"}</button>
+        <button onClick={finishWorkout} disabled={saving} style={Object.assign({}, primaryBtn, { marginBottom: 24, opacity: saving ? 0.75 : 1 })}>{saving ? "Saving..." : "End Workout"}</button>
       )}
 
       {workouts.length > 0 && (() => {
@@ -3001,6 +3016,10 @@ function WorkoutShareModal(props) {
     } catch (e) { props.flash("Could not build the image", "err"); }
     setWorking(false);
   }
+  async function socialParts() {
+    const c = await draw();
+    return { image: await new Promise((res) => c.toBlob(res, "image/jpeg", 0.93)), sticker: await toBlob(c) };
+  }
   async function save() {
     if (working) return; setWorking(true);
     try { if (await saveImage(await toBlob(await draw()), fileName) === "downloaded") props.flash("Image downloaded"); }
@@ -3146,6 +3165,7 @@ function WorkoutShareModal(props) {
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" /><circle cx="12" cy="13" r="4" /></svg>
           Put It on a Photo
         </button>
+        <SocialRow getParts={socialParts} flash={props.flash} style={{ marginTop: 8 }} />
         {studio && <ShareStudio data={studioData} photo={photo} name={fileName.replace(".png", "")} text={data.name + " done."} flash={props.flash} onClose={(p) => { setPhoto(p); setStudio(false); }} />}
         {props.onPost && (
           <div style={{ marginTop: 8 }}>

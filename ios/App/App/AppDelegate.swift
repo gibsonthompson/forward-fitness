@@ -26,12 +26,21 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     }
 
     func applicationDidEnterBackground(_ application: UIApplication) {
-        // Use this method to release shared resources, save user data, invalidate timers, and store enough application state information to restore your application to its current state in case it is terminated later.
-        // If your application supports background execution, this method is called instead of applicationWillTerminate: when the user quits.
+        // iOS only tells the app it's being swiped away while it's still running, so with a card up,
+        // stay running for the half minute it allows.
+        guard #available(iOS 17.0, *), LiveCards.anyUp, staying == .invalid else { return }
+        staying = application.beginBackgroundTask { self.stopStaying(application) }
+    }
+
+    private var staying = UIBackgroundTaskIdentifier.invalid
+    private func stopStaying(_ application: UIApplication) {
+        guard staying != .invalid else { return }
+        application.endBackgroundTask(staying)
+        staying = .invalid
     }
 
     func applicationWillEnterForeground(_ application: UIApplication) {
-        // Called as part of the transition from the background to the active state; here you can undo many of the changes made on entering the background.
+        stopStaying(application)
     }
 
     func applicationDidBecomeActive(_ application: UIApplication) {
@@ -39,7 +48,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     }
 
     func applicationWillTerminate(_ application: UIApplication) {
-        // Called when the application is about to terminate. Save data if appropriate. See also applicationDidEnterBackground:.
+        if #available(iOS 17.0, *) { LiveCards.appClosed() }
     }
 
     func application(_ application: UIApplication,

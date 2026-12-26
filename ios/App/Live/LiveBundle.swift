@@ -23,9 +23,15 @@ struct WorkoutButtons: View {
     var body: some View {
         if let key = state.key {
             HStack(spacing: 0) {
+                if state.ending {
+                    Button(intent: AskToEndIntent(ask: false)) { CardButtonLabel(text: "Keep Going", color: shades.soft, ink: shades.ink) }
+                    Button(intent: FinishIntent()) { CardButtonLabel(text: "End Workout", color: CardStyle.red) }
+                } else {
+                Button(intent: AskToEndIntent(ask: true)) { CardButtonLabel(text: "End", color: shades.soft, ink: shades.red) }.frame(width: 66)
                 if resting { Button(intent: SkipRestIntent()) { CardButtonLabel(text: "Skip Rest", color: shades.soft, ink: shades.ink) } }
                 else if state.canPutOff { Button(intent: PutOffIntent(key: key)) { CardButtonLabel(text: "Do Later", color: shades.soft, ink: shades.ink) } }
                 Button(intent: SetDoneIntent(key: key)) { CardButtonLabel(text: "Set Done", color: CardStyle.blue) }
+                }
             }
             .buttonStyle(.plain)
         } else if !state.finished {
@@ -68,7 +74,7 @@ struct WorkoutLive: Widget {
             let rest = resting(c)
             Group {
                 if c.state.key == nil {
-                    AllDoneView(total: c.state.total, finished: c.state.finished) { WorkoutButtons(state: c.state, resting: false, shades: .light) }
+                    AllDoneView(done: c.state.done, total: c.state.total, finished: c.state.finished) { WorkoutButtons(state: c.state, resting: false, shades: .light) }
                 } else {
                     WorkoutCardView(exercise: c.state.exercise, set: c.state.set, note: c.state.note, noteNow: c.state.noteNow) {
                         ClockLabel(startedAt: c.attributes.startedAt, restEndsAt: rest)

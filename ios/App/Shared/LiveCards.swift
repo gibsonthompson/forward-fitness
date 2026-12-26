@@ -21,6 +21,7 @@ struct WorkoutAttributes: ActivityAttributes {
         var restEndsAt: Date?
         var canPutOff: Bool
         var finished: Bool
+        var ending: Bool
     }
     var name: String
     var startedAt: Date
@@ -165,7 +166,24 @@ struct FinishIntent: LiveActivityIntent {
     init() {}
     func perform() async throws -> some IntentResult {
         #if !LIVE_EXTENSION
-        await LiveCards.change { $0.finishedAt = Date().timeIntervalSince1970 * 1000 }
+        await LiveCards.change { $0.end(now: Date().timeIntervalSince1970 * 1000) }
+        #endif
+        return .result()
+    }
+}
+
+/// The first tap asks, so a stray one can't end the workout.
+@available(iOS 17.0, *)
+struct AskToEndIntent: LiveActivityIntent {
+    static var title: LocalizedStringResource = "End Workout"
+    static var isDiscoverable = false
+    static var authenticationPolicy: IntentAuthenticationPolicy = .alwaysAllowed
+    @Parameter(title: "Ask") var ask: Bool
+    init() {}
+    init(ask: Bool) { self.ask = ask }
+    func perform() async throws -> some IntentResult {
+        #if !LIVE_EXTENSION
+        await LiveCards.change { $0.ending = ask ? true : nil }
         #endif
         return .result()
     }
@@ -203,6 +221,7 @@ enum LiveCards {
         WorkoutCard.save(card)
         await show(card)
         setRestAlert(card)
+        if card.finishedAt != nil, card.done > 0 { sayDone(card) }
         // The page may be awake. Wait for a pause in the tapping, or it redraws the whole workout each time.
         telling?.cancel()
         telling = Task {
@@ -213,9 +232,9 @@ enum LiveCards {
 
     /// Starts the card, or updates the one that's up. Starting only works with the app open.
     static func show(_ card: WorkoutCard) async {
-        let first = card.sets.first, note = card.note
+        let first = card.finishedAt == nil ? card.sets.first : nil, note = card.note
         let rest = card.rest.map { Date(timeIntervalSince1970: $0.endsAt / 1000) }.flatMap { $0 > Date() ? $0 : nil }
-        let state = WorkoutAttributes.ContentState(key: first?.key, exercise: first?.exercise ?? "", set: first?.set ?? "", note: note?.text ?? "", noteNow: note?.now ?? false, weight: first?.weight ?? 0, reps: first?.reps, done: card.done, total: card.total, restEndsAt: rest, canPutOff: first != nil && card.canPutOff, finished: card.finishedAt != nil)
+        let state = WorkoutAttributes.ContentState(key: first?.key, exercise: first?.exercise ?? "", set: first?.set ?? "", note: note?.text ?? "", noteNow: note?.now ?? false, weight: first?.weight ?? 0, reps: first?.reps, done: card.done, total: card.total, restEndsAt: rest, canPutOff: first != nil && card.canPutOff, finished: card.finishedAt != nil, ending: card.ending == true)
         // iOS redraws the card when it goes stale, which is how it notices that the rest is over.
         let content = ActivityContent(state: state, staleDate: rest)
         let start = Date(timeIntervalSince1970: card.startedAt / 1000)
@@ -248,6 +267,30 @@ enum LiveCards {
         content.categoryIdentifier = RestAlert.category
         content.sound = .default
         center.add(UNNotificationRequest(identifier: "1", content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: left, repeats: false)))
+    }
+
+    static let doneAlert = "2"
+    private static func sayDone(_ card: WorkoutCard) {
+        let content = UNMutableNotificationContent()
+        content.title = "Workout Complete"
+        content.body = card.doneText
+        content.sound = .default
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: doneAlert, content: content, trigger: nil))
+    }
+
+    static var anyUp: Bool { return !Activity<WorkoutAttributes>.activities.isEmpty || !Activity<RunAttributes>.activities.isEmpty }
+
+    /// The app was swiped away. Takes the cards and the rest alert down and waits for it, because the app
+    /// is gone right after. The sets stay saved on the phone, and the workout can be resumed.
+    nonisolated static func appClosed() {
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["1"])
+        let done = DispatchSemaphore(value: 0)
+        Task.detached {
+            for a in Activity<WorkoutAttributes>.activities { await a.end(nil, dismissalPolicy: .immediate) }
+            for a in Activity<RunAttributes>.activities { await a.end(nil, dismissalPolicy: .immediate) }
+            done.signal()
+        }
+        _ = done.wait(timeout: .now() + 2)
     }
 
     static func showRun(_ state: RunAttributes.ContentState, unit: String) async {
