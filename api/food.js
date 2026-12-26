@@ -96,6 +96,7 @@ export default async function handler(req, res) {
     // Never log the request: it holds the photo.
     console.error("food", (e && e.status) || "", e && e.name, String((e && e.message) || "").slice(0, 200));
     await ai.finish({ entries, failed: true, unknown: !entries.length && !(e instanceof Anthropic.APIError && e.status) });
-    res.status(502).json({ error: "Couldn't estimate that one. Try again, or enter it yourself." });
+    const ours = e && (e.status === 401 || e.status === 403); // our AI account, so another try won't help
+    res.status(502).json({ error: ours ? "Meal estimates are unavailable right now. You can still enter it yourself." : "Couldn't estimate that one. Try again, or enter it yourself." });
   }
 }
