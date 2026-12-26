@@ -82,7 +82,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>ForwardFit uses the camera when you take a photo of a meal to estimate its calories, or a profile photo.</string>
 	<key>MetaAppID</key>
-	<string></string>
+	<string>29286469491024204</string>
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
 		<string>instagram</string>
