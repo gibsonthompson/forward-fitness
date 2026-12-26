@@ -1,6 +1,7 @@
 // The workout card on the lock screen, in the iPhone app only (iOS 17 and newer). It's drawn by
 // ios/App/Live and remembers taps itself, because the page is asleep while the phone is locked.
 import { Capacitor, registerPlugin } from "@capacitor/core";
+import { restText } from "../lib/liveCard";
 
 const LiveCard = registerPlugin("LiveCard");
 export const HAS_CARD = Capacitor.isNativePlatform() && Capacitor.isPluginAvailable("LiveCard");
@@ -16,6 +17,8 @@ export function showWorkoutCard(card) {
   last = now;
   LiveCard.workout(card).catch(warn);
 }
+/** For the alert at the end of a rest. */
+export const nextSetText = () => restText(last ? JSON.parse(last) : null);
 export function setCardRest(rest) {
   if (HAS_CARD) LiveCard.rest(rest ? { endsAt: rest.endsAt, total: rest.total } : {}).catch(warn);
 }
@@ -25,11 +28,11 @@ export function endWorkoutCard() {
   LiveCard.end().catch(warn);
 }
 
-/** onTaps({ taps: [{ key, reps? }], restTouched, rest }) for anything done on the lock screen, now and each time they come back. */
+/** onTaps({ taps, edits, restTouched, rest, finishedAt }) for anything done on the lock screen, now and each time they come back. */
 export function watchCard(owner, onTaps) {
   if (!HAS_CARD) return () => {};
   // The phone hands taps over once, so they're always passed on, even if this watcher was just stopped.
-  const take = () => LiveCard.take({ owner }).then((r) => { if (r.taps.length || r.restTouched) { last = ""; onTaps(r); } }).catch(warn);
+  const take = () => LiveCard.take({ owner }).then((r) => { if (r.taps.length || r.edits.length || r.restTouched || r.finishedAt) { last = ""; onTaps(r); } }).catch(warn);
   const visible = () => { if (document.visibilityState === "visible") take(); };
   const sub = LiveCard.addListener("tapped", take);
   document.addEventListener("visibilitychange", visible);

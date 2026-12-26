@@ -1,5 +1,6 @@
 import Capacitor
 import Foundation
+import UserNotifications
 
 /// Runs work in order. Two card updates at once could start two cards.
 final class OneAtATime {
@@ -13,6 +14,37 @@ final class OneAtATime {
             await before?.value
             await work()
         }
+    }
+}
+
+/// The "Set Done" button on the "Rest Is Over" alert. Handled here because the page is asleep while
+/// the phone is locked. Everything else goes on to Capacitor.
+final class RestAlert: NSObject, UNUserNotificationCenterDelegate {
+    static let category = "rest", done = "set-done"
+    static let shared = RestAlert()
+    private weak var next: UNUserNotificationCenterDelegate?
+
+    /// Called at launch, and again once Capacitor has put its own delegate in.
+    func install() {
+        let center = UNUserNotificationCenter.current()
+        if center.delegate !== self { next = center.delegate }
+        center.delegate = self
+        center.setNotificationCategories([UNNotificationCategory(identifier: RestAlert.category, actions: [UNNotificationAction(identifier: RestAlert.done, title: "Set Done", options: [])], intentIdentifiers: [])])
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
+        if response.actionIdentifier == RestAlert.done, #available(iOS 17.0, *) {
+            Task { @MainActor in
+                await LiveCards.nextSetDone()
+                completionHandler()
+            }
+            return
+        }
+        if next?.userNotificationCenter?(center, didReceive: response, withCompletionHandler: completionHandler) == nil { completionHandler() }
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        if next?.userNotificationCenter?(center, willPresent: notification, withCompletionHandler: completionHandler) == nil { completionHandler([]) }
     }
 }
 
@@ -30,6 +62,7 @@ class LiveCardPlugin: CAPPlugin, CAPBridgedPlugin {
     ]
 
     override func load() {
+        RestAlert.shared.install()
         NotificationCenter.default.addObserver(self, selector: #selector(tapped), name: .liveCardTapped, object: nil)
     }
 
@@ -46,8 +79,7 @@ class LiveCardPlugin: CAPPlugin, CAPBridgedPlugin {
             if let old = WorkoutCard.load(), old.owner == card.owner {
                 // The page doesn't know about these taps yet, so its list is out of date. It sends a new one after taking them.
                 if old.waiting { self.tapped(); call.resolve(); return }
-                card.rest = old.rest
-                card.lastTap = old.lastTap
+                card.carry(from: old)
             }
             WorkoutCard.save(card)
             await LiveCards.show(card)
@@ -73,12 +105,19 @@ class LiveCardPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
+    private func js(_ t: WorkoutCard.Tap) -> [String: Any] {
+        var o: [String: Any] = ["key": t.key, "weight": t.weight]
+        if let r = t.reps { o["reps"] = r }
+        return o
+    }
+
     /// Hands over what was tapped on the lock screen, once.
     @objc func take(_ call: CAPPluginCall) {
         let owner = call.getString("owner") ?? ""
         run {
-            guard var card = WorkoutCard.load(), card.owner == owner, card.waiting else { call.resolve(["taps": [], "restTouched": false]); return }
-            var out: [String: Any] = ["taps": card.taps.map { t -> [String: Any] in t.reps.map { ["key": t.key, "reps": $0] } ?? ["key": t.key] }, "restTouched": card.restTouched]
+            guard var card = WorkoutCard.load(), card.owner == owner, card.waiting else { call.resolve(["taps": [], "edits": [], "restTouched": false]); return }
+            var out: [String: Any] = ["taps": card.taps.map(self.js), "edits": card.edits.map(self.js), "restTouched": card.restTouched]
+            if let at = card.finishedAt { out["finishedAt"] = at }
             if let r = card.rest { out["rest"] = ["endsAt": r.endsAt, "total": r.total] }
             card.taken()
             WorkoutCard.save(card)

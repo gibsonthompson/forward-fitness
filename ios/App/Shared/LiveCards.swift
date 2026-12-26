@@ -12,10 +12,15 @@ struct WorkoutAttributes: ActivityAttributes {
         var key: String? // nil when every set is done
         var exercise: String
         var set: String
-        var detail: String
+        var note: String
+        var noteNow: Bool // before this set, not a heads-up
+        var weight: Double
+        var reps: Double?
         var done: Int
         var total: Int
         var restEndsAt: Date?
+        var canPutOff: Bool
+        var finished: Bool
     }
     var name: String
     var startedAt: Date
@@ -32,11 +37,13 @@ struct RunAttributes: ActivityAttributes {
     var unit: String // "mi" or "km"
 }
 
+// Each says it may run without unlocking. iOS has the last word on that.
 @available(iOS 17.0, *)
 struct SetDoneIntent: LiveActivityIntent {
     static var title: LocalizedStringResource = "Set Done"
     static var isDiscoverable = false
-    @Parameter(title: "Set") var key: String
+    static var authenticationPolicy: IntentAuthenticationPolicy = .alwaysAllowed
+    @Parameter(title: "Key") var key: String
     init() {}
     init(key: String) { self.key = key }
     func perform() async throws -> some IntentResult {
@@ -51,9 +58,75 @@ struct SetDoneIntent: LiveActivityIntent {
 struct SkipRestIntent: LiveActivityIntent {
     static var title: LocalizedStringResource = "Skip Rest"
     static var isDiscoverable = false
+    static var authenticationPolicy: IntentAuthenticationPolicy = .alwaysAllowed
+    init() {}
     func perform() async throws -> some IntentResult {
         #if !LIVE_EXTENSION
-        await LiveCards.skipRest()
+        await LiveCards.change { $0.skipRest() }
+        #endif
+        return .result()
+    }
+}
+
+@available(iOS 17.0, *)
+struct WeightIntent: LiveActivityIntent {
+    static var title: LocalizedStringResource = "Change Weight"
+    static var isDiscoverable = false
+    static var authenticationPolicy: IntentAuthenticationPolicy = .alwaysAllowed
+    @Parameter(title: "Key") var key: String
+    @Parameter(title: "By") var by: Double
+    init() {}
+    init(key: String, by: Double) { self.key = key; self.by = by }
+    func perform() async throws -> some IntentResult {
+        #if !LIVE_EXTENSION
+        await LiveCards.change { $0.addWeight(key, by) }
+        #endif
+        return .result()
+    }
+}
+
+@available(iOS 17.0, *)
+struct RepsIntent: LiveActivityIntent {
+    static var title: LocalizedStringResource = "Change Reps"
+    static var isDiscoverable = false
+    static var authenticationPolicy: IntentAuthenticationPolicy = .alwaysAllowed
+    @Parameter(title: "Key") var key: String
+    @Parameter(title: "By") var by: Double
+    init() {}
+    init(key: String, by: Double) { self.key = key; self.by = by }
+    func perform() async throws -> some IntentResult {
+        #if !LIVE_EXTENSION
+        await LiveCards.change { $0.addReps(key, by) }
+        #endif
+        return .result()
+    }
+}
+
+@available(iOS 17.0, *)
+struct PutOffIntent: LiveActivityIntent {
+    static var title: LocalizedStringResource = "Do Later"
+    static var isDiscoverable = false
+    static var authenticationPolicy: IntentAuthenticationPolicy = .alwaysAllowed
+    @Parameter(title: "Key") var key: String
+    init() {}
+    init(key: String) { self.key = key }
+    func perform() async throws -> some IntentResult {
+        #if !LIVE_EXTENSION
+        await LiveCards.change { $0.putOff(key) }
+        #endif
+        return .result()
+    }
+}
+
+@available(iOS 17.0, *)
+struct FinishIntent: LiveActivityIntent {
+    static var title: LocalizedStringResource = "Finish Workout"
+    static var isDiscoverable = false
+    static var authenticationPolicy: IntentAuthenticationPolicy = .alwaysAllowed
+    init() {}
+    func perform() async throws -> some IntentResult {
+        #if !LIVE_EXTENSION
+        await LiveCards.change { $0.finishedAt = Date().timeIntervalSince1970 * 1000 }
         #endif
         return .result()
     }
@@ -72,24 +145,30 @@ enum LiveCards {
         await tapped(card)
     }
 
-    static func skipRest() async {
+    /// From the button on the "Rest Is Over" alert, which doesn't know which set is up.
+    static func nextSetDone() async {
+        if let key = WorkoutCard.load()?.sets.first?.key { await setDone(key) }
+    }
+
+    static func change(_ how: (inout WorkoutCard) -> Void) async {
         guard var card = WorkoutCard.load() else { return }
-        card.skipRest()
-        await tapped(card)
+        let old = card
+        how(&card)
+        if card != old { await tapped(card) }
     }
 
     private static func tapped(_ card: WorkoutCard) async {
         WorkoutCard.save(card)
-        setRestAlert(card.rest)
+        setRestAlert(card)
         await show(card)
         NotificationCenter.default.post(name: .liveCardTapped, object: nil) // in case the page is awake
     }
 
     /// Starts the card, or updates the one that's up. Starting only works with the app open.
     static func show(_ card: WorkoutCard) async {
-        let first = card.sets.first
+        let first = card.sets.first, note = card.note
         let rest = card.rest.map { Date(timeIntervalSince1970: $0.endsAt / 1000) }.flatMap { $0 > Date() ? $0 : nil }
-        let state = WorkoutAttributes.ContentState(key: first?.key, exercise: first?.exercise ?? "All Sets Done", set: first?.set ?? "", detail: first?.detail ?? "Open the app to save it.", done: card.done, total: card.total, restEndsAt: rest)
+        let state = WorkoutAttributes.ContentState(key: first?.key, exercise: first?.exercise ?? "", set: first?.set ?? "", note: note?.text ?? "", noteNow: note?.now ?? false, weight: first?.weight ?? 0, reps: first?.reps, done: card.done, total: card.total, restEndsAt: rest, canPutOff: first != nil && card.canPutOff, finished: card.finishedAt != nil)
         // iOS redraws the card when it goes stale, which is how it notices that the rest is over.
         let content = ActivityContent(state: state, staleDate: rest)
         let start = Date(timeIntervalSince1970: card.startedAt / 1000)
@@ -97,8 +176,11 @@ enum LiveCards {
         for a in Activity<WorkoutAttributes>.activities {
             if current == nil, a.activityState == .active || a.activityState == .stale, a.attributes.name == card.name, abs(a.attributes.startedAt.timeIntervalSince(start)) < 1 { current = a } else { await a.end(nil, dismissalPolicy: .immediate) }
         }
-        if let a = current { await a.update(content); return }
-        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        if let a = current {
+            if state.finished { await a.end(content, dismissalPolicy: .after(Date().addingTimeInterval(600))) } else { await a.update(content) }
+            return
+        }
+        guard !state.finished, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         _ = try? Activity.request(attributes: WorkoutAttributes(name: card.name, startedAt: start), content: content)
     }
 
@@ -107,15 +189,16 @@ enum LiveCards {
     }
 
     /// The same alert as setRestAlert() in src/services/alerts.js, under the same id, so the page can cancel it.
-    private static func setRestAlert(_ rest: WorkoutCard.Rest?) {
+    private static func setRestAlert(_ card: WorkoutCard) {
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: ["1"])
-        guard let r = rest else { return }
+        guard let r = card.rest else { return }
         let left = r.endsAt / 1000 - Date().timeIntervalSince1970
         guard left > 1 else { return }
         let content = UNMutableNotificationContent()
         content.title = "Rest Is Over"
-        content.body = "Time for your next set."
+        content.body = card.restText
+        content.categoryIdentifier = RestAlert.category
         content.sound = .default
         center.add(UNNotificationRequest(identifier: "1", content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: left, repeats: false)))
     }

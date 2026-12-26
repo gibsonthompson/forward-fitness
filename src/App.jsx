@@ -31,7 +31,7 @@ import { defaultTarget, cleanTarget, targetLabel, estimateStartWeight, guessGrou
 import { installViewportVars } from "./ui/theme";
 import { recommend, plannedSets, workSetsOf } from "./lib/progression";
 import { workoutCard, applyTaps } from "./lib/liveCard";
-import { showWorkoutCard, setCardRest, endWorkoutCard, watchCard } from "./services/liveCard";
+import { showWorkoutCard, setCardRest, nextSetText, endWorkoutCard, watchCard } from "./services/liveCard";
 import { workSets, bestSet, getLast, toggleSet, nextSet, cleanExercises } from "./lib/sets";
 import { restSecondsFrom, newRest, restLeft, adjustedRest, saveRest, loadRest } from "./lib/rest";
 import { readLocal, writeLocal, clearLocal, claimOldData, hasDraft, signInName, signOutNotice } from "./lib/localData";
@@ -542,19 +542,24 @@ function Main(props) {
     clearLocal("ff-chat", USER_ID);
   }
 
-  useEffect(() => { saveRest(rest, USER_ID); setRestAlert(rest); setCardRest(rest); }, [rest, USER_ID]);
+  useEffect(() => { saveRest(rest, USER_ID); setRestAlert(rest, nextSetText()); setCardRest(rest); }, [rest, USER_ID]);
   // Sets ticked and rests skipped on the lock screen while the app was asleep.
   const [draftVersion, setDraftVersion] = useState(0); // reloads the workout screen from the saved copy
   useEffect(() => {
     if (!hasDraft(USER_ID)) endWorkoutCard();
+    // Finished on the lock screen. Saving waits for the app to be open, so a frozen page can't save it twice.
+    let finishedAt = null;
+    const finish = () => { if (finishedAt && document.visibilityState === "visible") { const at = finishedAt; finishedAt = null; if (hasDraft(USER_ID)) go("workout", { type: "finish", at }); } };
+    document.addEventListener("visibilitychange", finish);
     const stop = watchCard(USER_ID, (r) => {
-      if (r.taps.length && hasDraft(USER_ID)) {
-        writeLocal("ff-draft", USER_ID, applyTaps(readLocal("ff-draft", USER_ID, null), r.taps));
+      if ((r.taps.length || r.edits.length) && hasDraft(USER_ID)) {
+        writeLocal("ff-draft", USER_ID, applyTaps(readLocal("ff-draft", USER_ID, null), r.taps, r.edits));
         setDraftVersion((v) => v + 1);
       }
+      if (r.finishedAt) { finishedAt = r.finishedAt; finish(); }
       if (r.restTouched) setRest(r.rest && r.rest.endsAt > Date.now() ? r.rest : null);
     });
-    return stop;
+    return () => { document.removeEventListener("visibilitychange", finish); stop(); };
   }, [USER_ID]);
   // Runs from the watch or other apps, checked when the app opens and each time they come back.
   const [healthRuns, setHealthRuns] = useState([]); // waiting for how they felt
@@ -1069,6 +1074,7 @@ function WorkoutTab(props) {
   useEffect(() => {
     if (!intent) return;
     onIntentDone();
+    if (intent.type === "finish") { finishWorkout(intent.at); return; }
     if (workout.exercises.length > 0) return;
     if (intent.type === "split") loadSplit(intent.split);
     if (intent.type === "choose") setChoosing(true);
@@ -1146,15 +1152,18 @@ function WorkoutTab(props) {
     });
   }
 
-  async function finishWorkout() {
-    if (saving) return;
+  const savingNow = useRef(false); // `saving` changes a moment too late to stop a second call
+  async function finishWorkout(at) {
+    if (savingNow.current) return;
     if (workout.exercises.length === 0) return;
     const { exercises, skipped } = cleanExercises(workout.exercises);
     if (!exercises.some((ex) => ex.sets.some((s) => s.reps > 0))) { flash("Log some reps first", "err"); return; }
+    savingNow.current = true;
     setSaving(true);
-    const finishedAt = Date.now();
+    const finishedAt = typeof at === "number" ? at : Date.now(); // the time comes from the lock screen, or a click passes its event
     const cleaned = { date: workout.date, exercises };
     const ok = await onSave(cleaned, skipped);
+    savingNow.current = false;
     setSaving(false);
     if (!ok) return;
     stopRest();

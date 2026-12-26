@@ -3,10 +3,15 @@ import SwiftUI
 // How the cards look. No ActivityKit in here, so they can be drawn and checked on a Mac.
 
 enum CardStyle {
-    static let background = Color(red: 0.043, green: 0.071, blue: 0.125)
-    static let blue = Color(red: 0.17, green: 0.51, blue: 0.96)
-    static let orange = Color(red: 0.98, green: 0.45, blue: 0.09)
-    static let dim = Color.white.opacity(0.62)
+    static let blue = Color(red: 0.10, green: 0.45, blue: 0.91)
+    static let orange = Color(red: 0.92, green: 0.35, blue: 0.05)
+}
+
+/// The lock screen card is light. The Dynamic Island is always black.
+struct Shades {
+    let ink: Color, dim: Color, soft: Color, blue: Color, orange: Color
+    static let light = Shades(ink: Color(red: 0.10, green: 0.14, blue: 0.20), dim: Color(red: 0.36, green: 0.40, blue: 0.47), soft: Color(red: 0.93, green: 0.945, blue: 0.965), blue: CardStyle.blue, orange: Color(red: 0.76, green: 0.25, blue: 0.05))
+    static let dark = Shades(ink: .white, dim: .white.opacity(0.65), soft: .white.opacity(0.16), blue: Color(red: 0.36, green: 0.64, blue: 1), orange: Color(red: 1, green: 0.58, blue: 0.25))
 }
 
 /// Counts down by itself, with no help from the app.
@@ -17,55 +22,101 @@ struct Countdown: View {
     }
 }
 
-struct WorkoutCardView<Buttons: View>: View {
-    let name: String
+/// Three rows, kept under the 160 points Apple allows.
+struct WorkoutCardView<Steppers: View, Buttons: View>: View {
     let startedAt: Date
     let exercise: String
     let set: String
-    let detail: String
-    let done: Int
-    let total: Int
+    let note: String
+    let noteNow: Bool
     let restEndsAt: Date? // nil when not resting
+    @ViewBuilder let steppers: Steppers
     @ViewBuilder let buttons: Buttons
+    private let c = Shades.light
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 6) {
-                Image(systemName: "dumbbell.fill").font(.system(size: 11, weight: .bold)).foregroundStyle(CardStyle.blue)
-                Text(name).lineLimit(1)
-                Spacer(minLength: 8)
-                Text("\(done) of \(total) Sets").monospacedDigit().fixedSize()
-            }
-            .font(.system(size: 13, weight: .semibold)).foregroundStyle(CardStyle.dim)
-            HStack(alignment: .center, spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(exercise).font(.system(size: 20, weight: .bold)).lineLimit(1).minimumScaleFactor(0.62)
-                    Text([set, detail].filter { !$0.isEmpty }.joined(separator: ", ")).font(.system(size: 15, weight: .medium)).foregroundStyle(CardStyle.dim).lineLimit(1).minimumScaleFactor(0.8)
+        VStack(spacing: 0) {
+            HStack(alignment: .center, spacing: 10) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(exercise).font(.system(size: 18, weight: .bold)).lineLimit(1).minimumScaleFactor(0.65)
+                    HStack(spacing: 6) {
+                        Text(set).foregroundStyle(c.dim).fixedSize()
+                        if !note.isEmpty { Text(note).foregroundStyle(noteNow ? c.orange : c.blue).fontWeight(.bold).lineLimit(1).minimumScaleFactor(0.75) }
+                    }
+                    .font(.system(size: 14, weight: .medium))
                 }
                 Spacer(minLength: 0)
-                VStack(alignment: .trailing, spacing: 0) {
-                    Text(restEndsAt == nil ? "Time" : "Rest").font(.system(size: 12, weight: .semibold)).foregroundStyle(restEndsAt == nil ? CardStyle.dim : CardStyle.blue)
+                VStack(alignment: .trailing, spacing: -1) {
+                    Text(restEndsAt == nil ? "Time" : "Rest").font(.system(size: 12, weight: .semibold)).foregroundStyle(restEndsAt == nil ? c.dim : c.blue)
                     Group {
                         if let end = restEndsAt { Countdown(to: end) } else { Text(startedAt, style: .timer).monospacedDigit().multilineTextAlignment(.trailing) }
                     }
-                    .font(.system(size: 28, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6)
+                    .font(.system(size: 25, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6)
                 }
-                .frame(width: 92, alignment: .trailing)
+                .frame(width: 84, alignment: .trailing)
             }
+            .padding(.horizontal, 4).padding(.bottom, 4)
+            steppers
             buttons
         }
-        .foregroundStyle(.white)
-        .padding(.horizontal, 16).padding(.vertical, 13)
+        .foregroundStyle(c.ink)
+        .padding(.horizontal, 12).padding(.top, 11).padding(.bottom, 8)
     }
 }
 
+/// Every set is done.
+struct AllDoneView<Buttons: View>: View {
+    let total: Int
+    let finished: Bool
+    @ViewBuilder let button: Buttons
+    var body: some View {
+        VStack(spacing: 8) {
+            Text(finished ? "Workout Finished" : "All \(total) Sets Done").font(.system(size: 20, weight: .bold))
+            if finished { Text("It saves when you next open ForwardFit.").font(.system(size: 14, weight: .medium)).foregroundStyle(Shades.light.dim) }
+            button
+        }
+        .foregroundStyle(Shades.light.ink).frame(maxWidth: .infinity)
+        .padding(.horizontal, 12).padding(.vertical, 14)
+    }
+}
+
+// The gaps between buttons are part of the buttons, because a tap that misses them opens the app.
 struct CardButtonLabel: View {
     let text: String
     let color: Color
+    var ink = Color.white
     var body: some View {
-        Text(text).font(.system(size: 15, weight: .bold)).foregroundStyle(.white).lineLimit(1)
+        Text(text).font(.system(size: 15, weight: .bold)).foregroundStyle(ink).lineLimit(1).minimumScaleFactor(0.8)
             .frame(maxWidth: .infinity, minHeight: 38).background(color, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .padding(4).contentShape(Rectangle())
     }
+}
+
+struct StepLabel: View {
+    let plus: Bool
+    let shades: Shades
+    var body: some View {
+        Image(systemName: plus ? "plus" : "minus").font(.system(size: 15, weight: .bold)).foregroundStyle(shades.ink)
+            .frame(width: 40, height: 34).background(shades.soft, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+            .padding(4).contentShape(Rectangle())
+    }
+}
+
+/// minus, the number, plus
+struct StepperRow<Minus: View, Plus: View>: View {
+    let value: String
+    let unit: String
+    @ViewBuilder let minus: Minus
+    @ViewBuilder let plus: Plus
+    var body: some View {
+        HStack(spacing: 0) {
+            minus
+            (Text(value).font(.system(size: 20, weight: .bold)) + Text(" " + unit).font(.system(size: 13, weight: .semibold))).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6).frame(maxWidth: .infinity)
+            plus
+        }
+        .frame(maxWidth: .infinity)
+    }
+    static func number(_ n: Double) -> String { return n == n.rounded() ? String(Int(n)) : String(n) }
 }
 
 struct RunClock: View {
@@ -83,6 +134,7 @@ struct RunCardView: View {
     let clockStart: Date
     let pausedAt: Double?
     let lost: Bool // the app stopped recording
+    var shades = Shades.light
 
     static func clock(_ seconds: Double) -> String {
         let s = Int(seconds)
@@ -92,30 +144,30 @@ struct RunCardView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
-                Image(systemName: "figure.run").font(.system(size: 12, weight: .bold)).foregroundStyle(CardStyle.orange)
+                Image(systemName: "figure.run").font(.system(size: 12, weight: .bold)).foregroundStyle(shades.orange)
                 Text(lost ? "Open ForwardFit to Continue" : pausedAt == nil ? "Running" : "Paused")
                 Spacer()
                 Text("ForwardFit")
             }
-            .font(.system(size: 13, weight: .semibold)).foregroundStyle(CardStyle.dim)
+            .font(.system(size: 13, weight: .semibold)).foregroundStyle(shades.dim)
             HStack(alignment: .lastTextBaseline, spacing: 10) {
                 stat(String(format: "%.2f", distance), unit == "mi" ? "Miles" : "Km", size: distance >= 10 ? 32 : 40, align: .leading)
                 VStack(alignment: .center, spacing: 0) {
                     if lost { Text("--:--").font(.system(size: 28, weight: .bold)) } else { RunClock(start: clockStart, paused: pausedAt).font(.system(size: distance >= 10 ? 24 : 28, weight: .bold)).multilineTextAlignment(.center).lineLimit(1).minimumScaleFactor(0.6) }
-                    Text("Time").font(.system(size: 13, weight: .semibold)).foregroundStyle(CardStyle.dim)
+                    Text("Time").font(.system(size: 13, weight: .semibold)).foregroundStyle(shades.dim)
                 }
                 .frame(maxWidth: .infinity)
                 stat(pace.map { RunCardView.clock(Double($0)) } ?? "--:--", unit == "mi" ? "Per Mile" : "Per Km", size: 28, align: .trailing)
             }
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(shades.ink)
         .padding(.horizontal, 16).padding(.vertical, 14)
     }
 
     private func stat(_ value: String, _ label: String, size: CGFloat, align: HorizontalAlignment) -> some View {
         VStack(alignment: align, spacing: 0) {
             Text(value).font(.system(size: size, weight: .bold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
-            Text(label).font(.system(size: 13, weight: .semibold)).foregroundStyle(CardStyle.dim)
+            Text(label).font(.system(size: 13, weight: .semibold)).foregroundStyle(shades.dim)
         }
         .frame(maxWidth: .infinity, alignment: align == .leading ? .leading : .trailing)
     }

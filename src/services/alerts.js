@@ -55,14 +55,14 @@ export async function disconnectAlerts() {
 }
 
 let queue = Promise.resolve(); // one change at a time, or a cancel can land before the alert it should remove
-/** Alert when this rest ends. Null cancels it. */
-export function setRestAlert(rest) {
+/** Alert when this rest ends. Null cancels it. "rest" is the alert with a Set Done button (LiveCardPlugin.swift). */
+export function setRestAlert(rest, text) {
   if (!HAS_ALERTS) return queue;
   queue = queue.then(async () => {
     await LocalNotifications.cancel({ notifications: [{ id: REST_ID }] });
     if (!rest || rest.endsAt < Date.now() + 1000) return;
     if ((await alertStatus()) !== "granted") return;
-    await LocalNotifications.schedule({ notifications: [{ id: REST_ID, title: "Rest Is Over", body: "Time for your next set.", sound: "default", schedule: { at: new Date(rest.endsAt) } }] });
+    await LocalNotifications.schedule({ notifications: [{ id: REST_ID, title: "Rest Is Over", body: text || "Time for your next set.", actionTypeId: "rest", sound: "default", schedule: { at: new Date(rest.endsAt) } }] });
   }).catch((e) => console.warn("rest alert", e));
   return queue;
 }

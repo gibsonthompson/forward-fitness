@@ -17,13 +17,31 @@ private func resting(_ c: ActivityViewContext<WorkoutAttributes>) -> Date? {
 }
 
 struct WorkoutButtons: View {
-    let key: String?
+    let state: WorkoutAttributes.ContentState
     let resting: Bool
+    let shades: Shades
     var body: some View {
-        if let key {
-            HStack(spacing: 10) {
-                if resting { Button(intent: SkipRestIntent()) { CardButtonLabel(text: "Skip Rest", color: .white.opacity(0.16)) } }
+        if let key = state.key {
+            HStack(spacing: 0) {
+                if resting { Button(intent: SkipRestIntent()) { CardButtonLabel(text: "Skip Rest", color: shades.soft, ink: shades.ink) } }
+                else if state.canPutOff { Button(intent: PutOffIntent(key: key)) { CardButtonLabel(text: "Do Later", color: shades.soft, ink: shades.ink) } }
                 Button(intent: SetDoneIntent(key: key)) { CardButtonLabel(text: "Set Done", color: CardStyle.blue) }
+            }
+            .buttonStyle(.plain)
+        } else if !state.finished {
+            Button(intent: FinishIntent()) { CardButtonLabel(text: "Finish Workout", color: CardStyle.blue) }.buttonStyle(.plain)
+        }
+    }
+}
+
+struct WorkoutSteppers: View {
+    let state: WorkoutAttributes.ContentState
+    let shades: Shades
+    var body: some View {
+        if let key = state.key {
+            HStack(spacing: 0) {
+                StepperRow(value: StepperRow<EmptyView, EmptyView>.number(state.weight), unit: "lb") { Button(intent: WeightIntent(key: key, by: -5)) { StepLabel(plus: false, shades: shades) } } plus: { Button(intent: WeightIntent(key: key, by: 5)) { StepLabel(plus: true, shades: shades) } }
+                StepperRow(value: state.reps.map { String(Int($0)) } ?? "–", unit: state.reps == 1 ? "rep" : "reps") { Button(intent: RepsIntent(key: key, by: -1)) { StepLabel(plus: false, shades: shades) } } plus: { Button(intent: RepsIntent(key: key, by: 1)) { StepLabel(plus: true, shades: shades) } }
             }
             .buttonStyle(.plain)
         }
@@ -34,35 +52,44 @@ struct WorkoutLive: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: WorkoutAttributes.self) { c in
             let rest = resting(c)
-            WorkoutCardView(name: c.attributes.name, startedAt: c.attributes.startedAt, exercise: c.state.exercise, set: c.state.set, detail: c.state.detail, done: c.state.done, total: c.state.total, restEndsAt: rest) {
-                WorkoutButtons(key: c.state.key, resting: rest != nil)
+            Group {
+                if c.state.key == nil {
+                    AllDoneView(total: c.state.total, finished: c.state.finished) { WorkoutButtons(state: c.state, resting: false, shades: .light) }
+                } else {
+                    WorkoutCardView(startedAt: c.attributes.startedAt, exercise: c.state.exercise, set: c.state.set, note: c.state.note, noteNow: c.state.noteNow, restEndsAt: rest) {
+                        WorkoutSteppers(state: c.state, shades: .light)
+                    } buttons: {
+                        WorkoutButtons(state: c.state, resting: rest != nil, shades: .light)
+                    }
+                }
             }
-            .activityBackgroundTint(CardStyle.background)
-            .activitySystemActionForegroundColor(.white)
+            .environment(\.colorScheme, .light)
+            .activityBackgroundTint(.white)
+            .activitySystemActionForegroundColor(.black)
         } dynamicIsland: { c in
             let rest = resting(c)
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(c.state.exercise).font(.system(size: 17, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
-                        Text(c.state.set).font(.system(size: 14, weight: .medium)).foregroundStyle(CardStyle.dim)
+                        Text(c.state.key == nil ? "All Sets Done" : c.state.exercise).font(.system(size: 17, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
+                        Text(c.state.set).font(.system(size: 14, weight: .medium)).foregroundStyle(Shades.dark.dim)
                     }
                     .padding(.leading, 6)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     VStack(alignment: .trailing, spacing: 1) {
-                        if let end = rest { Countdown(to: end).font(.system(size: 22, weight: .bold)).foregroundStyle(CardStyle.blue).frame(width: 74, alignment: .trailing) } else { Text("\(c.state.done) of \(c.state.total)").font(.system(size: 17, weight: .bold)) }
-                        Text(c.state.key == nil ? "" : c.state.detail).font(.system(size: 14, weight: .medium)).foregroundStyle(CardStyle.dim).lineLimit(1)
+                        if let end = rest { Countdown(to: end).font(.system(size: 22, weight: .bold)).foregroundStyle(Shades.dark.blue).frame(width: 74, alignment: .trailing) } else { Text("\(c.state.done) of \(c.state.total)").font(.system(size: 17, weight: .bold)) }
+                        Text(c.state.key == nil ? "" : c.state.weight > 0 ? WorkoutCard.lbs(c.state.weight) : "").font(.system(size: 14, weight: .medium)).foregroundStyle(Shades.dark.dim).lineLimit(1)
                     }
                     .padding(.trailing, 6)
                 }
-                DynamicIslandExpandedRegion(.bottom) { WorkoutButtons(key: c.state.key, resting: rest != nil).padding(.top, 4) }
+                DynamicIslandExpandedRegion(.bottom) { WorkoutButtons(state: c.state, resting: rest != nil, shades: .dark) }
             } compactLeading: {
-                Image(systemName: "dumbbell.fill").font(.system(size: 12, weight: .bold)).foregroundStyle(CardStyle.blue)
+                Image(systemName: "dumbbell.fill").font(.system(size: 12, weight: .bold)).foregroundStyle(Shades.dark.blue)
             } compactTrailing: {
-                if let end = rest { Countdown(to: end).font(.system(size: 14, weight: .bold)).foregroundStyle(CardStyle.blue).frame(width: 40) } else { Text("\(c.state.done)/\(c.state.total)").font(.system(size: 14, weight: .bold)).monospacedDigit() }
+                if let end = rest { Countdown(to: end).font(.system(size: 14, weight: .bold)).foregroundStyle(Shades.dark.blue).frame(width: 40) } else { Text("\(c.state.done)/\(c.state.total)").font(.system(size: 14, weight: .bold)).monospacedDigit() }
             } minimal: {
-                Image(systemName: "dumbbell.fill").font(.system(size: 12, weight: .bold)).foregroundStyle(CardStyle.blue)
+                Image(systemName: "dumbbell.fill").font(.system(size: 12, weight: .bold)).foregroundStyle(Shades.dark.blue)
             }
         }
     }
@@ -72,17 +99,18 @@ struct RunLive: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: RunAttributes.self) { c in
             RunCardView(distance: c.state.distance, unit: c.attributes.unit, pace: c.state.pace, clockStart: c.state.clockStart, pausedAt: c.state.pausedAt, lost: c.isStale)
-                .activityBackgroundTint(CardStyle.background)
-                .activitySystemActionForegroundColor(.white)
+                .environment(\.colorScheme, .light)
+                .activityBackgroundTint(Color.white)
+                .activitySystemActionForegroundColor(.black)
         } dynamicIsland: { c in
             DynamicIsland {
-                DynamicIslandExpandedRegion(.bottom) { RunCardView(distance: c.state.distance, unit: c.attributes.unit, pace: c.state.pace, clockStart: c.state.clockStart, pausedAt: c.state.pausedAt, lost: c.isStale) }
+                DynamicIslandExpandedRegion(.bottom) { RunCardView(distance: c.state.distance, unit: c.attributes.unit, pace: c.state.pace, clockStart: c.state.clockStart, pausedAt: c.state.pausedAt, lost: c.isStale, shades: .dark) }
             } compactLeading: {
-                Image(systemName: "figure.run").font(.system(size: 13, weight: .bold)).foregroundStyle(CardStyle.orange)
+                Image(systemName: "figure.run").font(.system(size: 13, weight: .bold)).foregroundStyle(Shades.dark.orange)
             } compactTrailing: {
                 Text(String(format: "%.2f", c.state.distance)).font(.system(size: 14, weight: .bold)).monospacedDigit()
             } minimal: {
-                Image(systemName: "figure.run").font(.system(size: 13, weight: .bold)).foregroundStyle(CardStyle.orange)
+                Image(systemName: "figure.run").font(.system(size: 13, weight: .bold)).foregroundStyle(Shades.dark.orange)
             }
         }
     }
