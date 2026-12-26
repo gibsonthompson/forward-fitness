@@ -55,7 +55,7 @@ export function LineChart(props) {
   const pts = props.points || [];
   const W = 320, H = 130, PL = 6, PR = 6, PT = 14, PB = 8;
   if (pts.length < 2) {
-    return <div style={{ height: H, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, color: "#9ca3af", textAlign: "center", padding: "0 20px", textWrap: "pretty" }}>{pts.length === 1 ? (props.oneText || "One session so far. Log it again to see a trend.") : (props.emptyText || "No sessions yet.")}</div>;
+    return <div style={{ height: H, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, color: "#9ca3af", textAlign: "center", padding: "0 20px", textWrap: "balance" }}>{pts.length === 1 ? (props.oneText || "One session so far. Log it again to see a trend.") : (props.emptyText || "No sessions yet.")}</div>;
   }
   const ys = pts.map((p) => p.y);
   let lo = Math.min.apply(null, ys), hi = Math.max.apply(null, ys);

@@ -9,7 +9,7 @@ export const FAINT = "#9ca3af";
 
 // ─── Small UI pieces ───
 export const h2 = { fontSize: 17, fontWeight: 700, margin: 0, color: INK, textWrap: "balance" };
-export const body = { fontSize: 14, color: MUTED, lineHeight: 1.5, margin: 0, textWrap: "pretty" };
+export const body = { fontSize: 14, color: MUTED, lineHeight: 1.5, margin: 0, textWrap: "balance" };
 export const ghostBtn = { width: "100%", background: "#fff", color: "#374151", border: "1px solid " + BORDER, borderRadius: 14, padding: "14px", fontSize: 15, fontWeight: 700, minHeight: 50 };
 
 export function Spinner() {
@@ -21,7 +21,7 @@ export function Choice(props) {
   return (
     <button type="button" onClick={props.onClick} style={{ width: "100%", textAlign: props.center ? "center" : "left", background: on ? "#f0f5ff" : "#fff", border: "1.5px solid " + (on ? ACCENT : BORDER), borderRadius: 14, padding: props.compact ? "12px 10px" : "14px 16px", minHeight: props.compact ? 46 : 56, boxShadow: on ? "0 0 0 3px rgba(26,115,232,.12)" : shadowSm, color: INK }}>
       <div style={{ fontSize: 15, fontWeight: 700, color: on ? ACCENT : INK, textWrap: "balance" }}>{props.label}</div>
-      {props.sub && <div style={{ fontSize: 13, color: MUTED, marginTop: 3, lineHeight: 1.4, textWrap: "pretty" }}>{props.sub}</div>}
+      {props.sub && <div style={{ fontSize: 13, color: MUTED, marginTop: 3, lineHeight: 1.4, textWrap: "balance" }}>{props.sub}</div>}
     </button>
   );
 }
@@ -77,7 +77,7 @@ export function Toggle(props) {
   const on = props.on;
   return (
     <button type="button" role="switch" aria-checked={on} onClick={() => props.onChange(!on)} style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 14, background: "none", border: "none", borderBottom: "1px solid #f3f4f6", padding: "13px 0", minHeight: 56, textAlign: "left", color: INK }}>
-      <span style={{ minWidth: 0 }}><span style={{ display: "block", fontSize: 15, fontWeight: 700 }}>{props.label}</span>{props.sub && <span style={{ display: "block", fontSize: 13, color: MUTED, marginTop: 2, lineHeight: 1.4, textWrap: "pretty" }}>{props.sub}</span>}</span>
+      <span style={{ minWidth: 0 }}><span style={{ display: "block", fontSize: 15, fontWeight: 700 }}>{props.label}</span>{props.sub && <span style={{ display: "block", fontSize: 13, color: MUTED, marginTop: 2, lineHeight: 1.4, textWrap: "balance" }}>{props.sub}</span>}</span>
       <span style={{ width: 50, height: 30, borderRadius: 15, background: on ? ACCENT : "#e3e8ef", position: "relative", flexShrink: 0, transition: "background .2s" }}><span style={{ position: "absolute", top: 3, left: on ? 23 : 3, width: 24, height: 24, borderRadius: "50%", background: "#fff", boxShadow: "0 1px 3px rgba(0,0,0,.2)", transition: "left .25s cubic-bezier(.22,1,.36,1)" }} /></span>
     </button>
   );

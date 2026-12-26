@@ -513,7 +513,7 @@ function ChangesCard(props) {
       {list.map((c, i) => (
         <div key={c.id} style={{ padding: "11px 0", borderTop: i ? "1px solid #f3f4f6" : "none" }}>
           <div style={{ fontSize: 12, color: FAINT, fontWeight: 600 }}>{prettyDate(c.created_at.slice(0, 10), true)}</div>
-          <div style={{ fontSize: 14, color: "#374151", lineHeight: 1.5, marginTop: 2, textWrap: "pretty" }}>{c.reason}</div>
+          <div style={{ fontSize: 14, color: "#374151", lineHeight: 1.5, marginTop: 2, textWrap: "balance" }}>{c.reason}</div>
         </div>
       ))}
     </div>
@@ -866,7 +866,7 @@ function RunSetup(props) {
 
   const footer = (
     <div>
-      {err && <div style={{ color: "#dc2626", fontSize: 14, fontWeight: 600, marginBottom: 10, textWrap: "pretty" }}>{err}</div>}
+      {err && <div style={{ color: "#dc2626", fontSize: 14, fontWeight: 600, marginBottom: 10, textWrap: "balance" }}>{err}</div>}
       <div style={{ display: "flex", gap: 10 }}>
         {step > 0 && <button onClick={() => { setErr(""); setStep(step - 1); }} style={Object.assign({}, ghostBtn, { width: "auto", flex: "0 0 96px" })}>Back</button>}
         {key === "review"

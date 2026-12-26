@@ -18,7 +18,8 @@
       /* No scroll bars anywhere, like an iPhone app. Everything still scrolls. */
       * { scrollbar-width: none; }
       *::-webkit-scrollbar { display: none; }
-      body { background: #f5f7fa; -webkit-font-smoothing: antialiased; }
+      /* Even lines everywhere, so a sentence never ends with a word or two alone. */
+      body { text-wrap: balance; background: #f5f7fa; -webkit-font-smoothing: antialiased; }
     </style>
   </head>
   <body>

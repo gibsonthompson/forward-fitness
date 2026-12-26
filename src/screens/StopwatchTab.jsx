@@ -261,7 +261,7 @@ function History(props) {
       {history && history.length === 0 && !error && (
         <div style={Object.assign({}, cardStyle, { textAlign: "center", padding: "24px 16px" })}>
           <div style={{ fontSize: 15, fontWeight: 700, color: "#1a2332" }}>No Sessions Yet</div>
-          <div style={{ fontSize: 13.5, color: "#6b7280", marginTop: 4, textWrap: "pretty" }}>Stop the timer and tap Finish And Save. Every lap lands here.</div>
+          <div style={{ fontSize: 13.5, color: "#6b7280", marginTop: 4, textWrap: "balance" }}>Stop the timer and tap Finish And Save. Every lap lands here.</div>
         </div>
       )}
       {(history || []).map((s) => {

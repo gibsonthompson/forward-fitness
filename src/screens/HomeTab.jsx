@@ -29,7 +29,7 @@ function BigCard(props) {
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontSize: 13.5, fontWeight: 600, opacity: 0.88 }}>{props.eyebrow}</div>
           <div style={{ fontSize: 29, fontWeight: 800, letterSpacing: "-.02em", lineHeight: 1.12, marginTop: 5, textWrap: "balance" }}>{props.title}</div>
-          {props.sub && <div style={{ fontSize: 14.5, opacity: 0.9, marginTop: 6, lineHeight: 1.4, textWrap: "pretty" }}>{props.sub}</div>}
+          {props.sub && <div style={{ fontSize: 14.5, opacity: 0.9, marginTop: 6, lineHeight: 1.4, textWrap: "balance" }}>{props.sub}</div>}
         </div>
         {props.right || <span style={{ width: 48, height: 48, borderRadius: 16, background: "rgba(255,255,255,.18)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><Icon size={24} color="#fff" /></span>}
       </div>

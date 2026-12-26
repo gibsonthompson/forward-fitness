@@ -280,14 +280,15 @@ export const MealCapture = forwardRef(function MealCapture(props, ref) {
     <>
       {inputs}
       {view === "consent" && (
-        <Sheet title="Before Your First Estimate" onClose={close} footer={<Grid><button onClick={() => { close(); }} style={ghostBtn}>Not Now</button><button onClick={() => { const k = wants.current; setView(null); open(k); props.onSaveProfile({ aiFoodOk: true }); }} style={Object.assign({}, primaryBtn, { minHeight: 50, padding: 14 })}>Allow and Continue</button></Grid>}>
-          <p style={Object.assign({}, body, { fontSize: 15, color: INK })}>Meal estimates use AI. Your photo or description is sent to Anthropic, the company that makes the AI, to work out what's in it.</p>
-          <ul style={Object.assign({}, body, { fontSize: 14.5, paddingLeft: 20, margin: "14px 0 6px", display: "grid", gap: 8 })}>
-            <li>ForwardFit never saves your photo. Only the food and numbers are kept.</li>
-            <li>The location inside the photo is removed before it's sent.</li>
-            <li>Your name and username aren't sent.</li>
-            <li>You can always type meals in by hand instead.</li>
-          </ul>
+        <Sheet title="Before Your First Estimate" onClose={close} footer={<Grid><button onClick={() => { close(); }} style={ghostBtn}>Not Now</button><button onClick={() => { const k = wants.current; setView(null); open(k); props.onSaveProfile({ aiFoodOk: true }); }} style={Object.assign({}, primaryBtn, { minHeight: 50, padding: 14 })}>Continue</button></Grid>}>
+          <div style={{ display: "grid", gap: 16, padding: "4px 0 10px" }}>
+            {CONSENT.map(([d, line]) => (
+              <div key={line} style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                <span style={{ width: 38, height: 38, borderRadius: 12, background: "#f0f5ff", display: "grid", placeItems: "center", flexShrink: 0 }}><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke={ACCENT} strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg></span>
+                <span style={{ fontSize: "min(15px, 3.9vw)", fontWeight: 600, color: INK, whiteSpace: "nowrap" }}>{line}</span>
+              </div>
+            ))}
+          </div>
         </Sheet>
       )}
       {view === "describe" && (
@@ -311,6 +312,14 @@ export const MealCapture = forwardRef(function MealCapture(props, ref) {
     </>
   );
 });
+
+// One line each, on every iPhone size.
+const CONSENT = [
+  ["M22 2L11 13M22 2l-7 20-4-9-9-4z", "Meals are sent to Anthropic's AI"],
+  ["M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14", "ForwardFit never saves your photo"],
+  ["M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11zM4 3l16 18", "Your name and location stay out"],
+  ["M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z", "Or type any meal in by hand"],
+];
 
 function Review(props) {
   const { meal, setMeal, photo } = props;
