@@ -129,6 +129,8 @@ Turn RLS on. Location history is sensitive.
 
 ## 4. Apple Health
 
+**Built December 26, 2026 (build 8), never tried on a phone.** How it works is in `docs/HANDOFF.md`.
+
 - **Write:** save each Forward Fitness run (and lifting session) to Health as a workout, with the route attached.
 - **Read:**
   - Import running workouts and their routes from Health, including runs recorded by Apple's built-in Workout app on Apple Watch.

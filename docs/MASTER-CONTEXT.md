@@ -64,7 +64,8 @@ Sharing and friends support those two. The destination is a premium iPhone app w
 | GPS run tracking | **Built, including with the phone locked** (build 3), with a street map, voice and elevation (build 6). Never tried on a real run |
 | AI running routes | **Not built.** New |
 | Live Activity (lock screen cards) | **Built December 25** (build 7), with Set Done and Skip Rest. Never seen on an iPhone |
-| Apple Health, Apple Watch | **Not built** |
+| Apple Health | **Built December 26** (build 8). Never tried on a phone |
+| Apple Watch | **Not built** |
 | AI usage limits | **Built.** All limits are in `server/aiLimits.js` |
 | Forward Fitness Pro | **Not built.** Plan in [docs/PRO-PLAN.md](PRO-PLAN.md), code changes in `docs/AUDIT.md` section 7 |
 

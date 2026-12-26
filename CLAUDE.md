@@ -31,7 +31,8 @@ Current status, open decisions and next steps: @docs/HANDOFF.md (update it at th
 - **Build 5 (December 25)** adds lock-screen alerts (rest timer on the phone, friends through Apple), the photo share editor and photos on posts. Friends' alerts need `APNS_KEY` and `APNS_KEY_ID` in Vercel first.
 - **Build 6 (December 25)** adds a street map, spoken mile updates, elevation, splits and charts to runs.
 - **Build 7 (December 25)** adds lock screen cards (Live Activity) for workouts and runs, with Set Done and Skip Rest buttons.
-- **Next native round:** Apple Health, then Apple Watch.
+- **Build 8 (December 26)** adds Apple Health: saves workouts and runs, brings in watch runs. Never tried on a phone.
+- **Next native round:** Apple Watch.
 - **The `ios/` folder exists** (Swift packages, iPhone only, portrait, 1.0.0 build 1). Run `npm run cap:sync` after every change to the app, before building in Xcode.
 - **The Mac is on macOS 27.3.1 with Xcode 27.3** in Applications. Don't run the iPhone simulator, it overloads this Mac.
 

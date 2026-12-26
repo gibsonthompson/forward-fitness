@@ -1,6 +1,6 @@
 # Handoff: Where Work Stands
 
-Last updated: 2026-12-25.
+Last updated: 2026-12-26.
 
 Read this after `CLAUDE.md`, `docs/MASTER-CONTEXT.md` and `docs/AUDIT.md`. The master context wins if they disagree. It records what has been built, how it fits together, the rules that must not break, what is waiting on Gibson, and what to do next. Update it at the end of every working session.
 
@@ -31,7 +31,17 @@ Read this after `CLAUDE.md`, `docs/MASTER-CONTEXT.md` and `docs/AUDIT.md`. The m
 - The extension is a second target, `Live`, bundle ID `app.forwardfitness.live`. **Raise `CURRENT_PROJECT_VERSION` in both targets** (four places).
 - Checked: tap logic natively on the Mac, the real card views drawn on the Mac, the whole flow in a browser with a fake phone. **Never seen on an iPhone.**
 
-**Next:** Apple Health, Apple Watch, AI routes (needs an OpenRouteService key), friend profiles and leaderboard, plus the launch list in `docs/MASTER-CONTEXT.md` section 6.
+**December 26 (build 8): Apple Health.**
+- `ios/App/App/HealthPlugin.swift` saves lifting workouts and recorded runs, and reads runs from the watch or other apps. `src/lib/health.js` decides what counts, `src/services/health.js` talks to the phone. On or off per phone (`ff-health`), from Profile or the card on the Run tab.
+- Runs are checked when the app opens and each time it comes back, 30 days back. **With a running plan, a run from the last 7 days waits** on the Run tab for effort and pain, then goes through `logRun`. Anything else goes straight into the log.
+- Copies of one run (phone and watch, or two apps) are matched by time, or by day and distance when a run has no start time. Skipped and deleted runs stay out.
+- Migration `iron_run_health` is live: `started_at`, `health_id`, `avg_hr`, `device` on `iron_runs`.
+- Calories are sent only when we have a real body weight. Workouts logged for another day, or left open over 5 hours, aren't sent.
+- `upload.sh` now stops if the signed app is missing the push or Health permission.
+- **Checked only with a fake phone. Never run against real Apple Health.** Before launch, the AI permission screen must cover Health runs, because the Coach sees recent runs (not heart rate). The privacy policy must name Health data.
+- Not built: heart rate during runs recorded by the phone, importing lifting workouts from Health.
+
+**Next:** Apple Watch, AI routes (needs an OpenRouteService key), friend profiles and leaderboard, plus the launch list in `docs/MASTER-CONTEXT.md` section 6.
 
 **Last session (December 24):** full audit, the Pro plan added (`docs/PRO-PLAN.md`), and AI usage limits built. The `iron_ai_usage` migration is live in Supabase. The code was pushed the same day.
 
