@@ -12,6 +12,11 @@ Read this after `CLAUDE.md`, `docs/MASTER-CONTEXT.md` and `docs/AUDIT.md`. The m
 
 **December 25, third session:** runs record with the phone locked, in build 3. Simulated only: a 40 minute locked stretch, a reload and a closed app all kept the run. **Never tried on a real phone.** How it works is at the top of `docs/run-tracking.md`. The iPhone privacy manifest now declares precise location and fitness data, so the App Store privacy answers must match.
 
+**December 25, fourth session:**
+- **All AI is down until Gibson replaces the Anthropic key in Vercel.** The logs show `invalid x-api-key` for both the Coach and meal photos. No AI feature has ever worked for a real user yet. The `vercel` CLI is signed in on this Mac: `npx vercel logs -p forward-fitness --scope gibsons-projects-5e8518d1 --since 6h`.
+- **Invite links:** `https://forwardfitness.app/invite/<username>` (`site/invite.html`, `src/lib/invite.js`). After sign-in the app offers to send that person a friend request. The link opens the website, not the iPhone app. Opening the app directly needs Universal Links.
+- **Renamed:** App Store name is "ForwardFit: Train and Track", and the app says ForwardFit. The website still says Forward Fitness.
+
 **Next native round:** lock-screen alerts (Apple push key, push entitlement, a sender on the server).
 
 **Last session (December 24):** full audit, the Pro plan added (`docs/PRO-PLAN.md`), and AI usage limits built. The `iron_ai_usage` migration is live in Supabase. The code was pushed the same day.

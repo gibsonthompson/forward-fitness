@@ -26,6 +26,8 @@ Current status, open decisions and next steps: @docs/HANDOFF.md (update it at th
 - **1.0.0 build 1 was uploaded to TestFlight on December 25.** App Store Connect listing exists. Raise `CURRENT_PROJECT_VERSION`, then run `ios/release/upload.sh` for the next one.
 - **Build 2 (December 25)** adds first-time setup, a Home tab with the friends feed, food tracking, comments, in-app notifications and a live run screen.
 - **Build 3 (December 25)** records runs with the phone locked, using our own Swift recorder (`ios/App/App/RunLocationPlugin.swift`). Never tried on a real run.
+- **The App Store name is "ForwardFit: Train and Track"** (Gibson, December 25). The app itself says ForwardFit. The website, domain and repo still say Forward Fitness.
+- **Build 4 (December 25)** adds invite links, hides scroll bars and fixes the profile photo button.
 - **Next native round:** lock-screen alerts. They need an Apple push key and a sender on the server.
 - **The `ios/` folder exists** (Swift packages, iPhone only, portrait, 1.0.0 build 1). Run `npm run cap:sync` after every change to the app, before building in Xcode.
 - **The Mac is on macOS 27.3.1 with Xcode 27.3** in Applications. Don't run the iPhone simulator, it overloads this Mac.
