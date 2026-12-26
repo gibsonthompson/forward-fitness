@@ -12,6 +12,7 @@ import { Sheet, Spinner, ghostBtn } from "./ui/form";
 import { useSocial } from "./services/useSocial";
 import { foodCoachContext } from "./services/food";
 import { takeInvite } from "./lib/invite";
+import { HAS_ALERTS, alertStatus, askForAlerts, disconnectAlerts, setRestAlert } from "./services/alerts";
 import { Avatar, FriendsSheet, PostSheet, NotificationSettings, NotificationsSheet } from "./screens/Social";
 import Onboarding from "./screens/Onboarding";
 import HomeTab from "./screens/HomeTab";
@@ -507,7 +508,7 @@ function Main(props) {
     window.scrollTo(0, 0);
   }
 
-  const social = useSocial({ userId: USER_ID, login: props.login, flash, profile, updateProfile, ready: !loading });
+  const social = useSocial({ userId: USER_ID, login: props.login, flash, profile, updateProfile, ready: !loading, onOpenPost: (id) => setPanel(id ? { post: id } : "notifications") });
 
   // Unfinished workouts and unsent Timer sessions stay on the phone for this account only.
   // The Coach chat is deleted.
@@ -517,13 +518,20 @@ function Main(props) {
     const notice = signOutNotice({ draft: hasDraft(USER_ID) || !!loadRunDraft(USER_ID), unsent: pendingSessions(USER_ID).length, login: props.login, handle: me && me.username });
     if (notice && !(await appConfirm({ title: "Sign Out?", message: notice, confirmLabel: "Sign Out", cancelLabel: "Stay" }))) return;
     let error = null;
+    await Promise.race([disconnectAlerts(), new Promise((r) => setTimeout(r, 3000))]);
+    setRestAlert(null);
     try { error = (await supabase.auth.signOut()).error; } catch (e) { error = e; }
     if (error) { flash("Couldn't sign out. Check your connection and try again.", "err"); return; }
     clearLocal("ff-chat", USER_ID);
   }
 
-  useEffect(() => { saveRest(rest, USER_ID); }, [rest, USER_ID]);
-  function startRest(seconds) { setRest(newRest(seconds, Date.now())); }
+  useEffect(() => { saveRest(rest, USER_ID); setRestAlert(rest); }, [rest, USER_ID]);
+  async function startRest(seconds) {
+    const r = newRest(seconds, Date.now());
+    setRest(r);
+    // The first rest is when an alert makes sense, so that's when Apple's question shows.
+    if (HAS_ALERTS && r && (await alertStatus()) === "prompt" && (await askForAlerts()) === "granted") setRest((now) => (now ? Object.assign({}, now) : now)); // set the alert now that it's allowed
+  }
   function adjustRest(delta) { setRest((r) => adjustedRest(r, delta, Date.now())); }
   function stopRest() { setRest(null); }
   function restOver() {
@@ -1165,7 +1173,7 @@ function WorkoutTab(props) {
               <div style={{ marginBottom: 18, borderRadius: 20, padding: 20, background: "#fff", border: "1px solid " + BORDER, boxShadow: shadowSm }}>
                 <span style={{ display: "block", fontSize: 13, fontWeight: 600, color: "#9ca3af" }}>From Your Running Plan</span>
                 <span style={{ display: "block", fontSize: 20, fontWeight: 800, marginTop: 4, color: "#1a2332" }}>{runnerStrength.status === "done" ? "Strength Done Today" : "Strength for Runners"}</span>
-                <p style={{ fontSize: 13.5, color: "#6b7280", margin: "6px 0 14px", lineHeight: 1.5, textWrap: "pretty" }}>{runnerStrength.status === "done" ? "Nice. Heavy legs today means a stronger, cheaper stride on your next run." : "Squats, Romanian deadlifts, split squats, calf raises and a few box jumps. Go heavy with good form, and keep jumps crisp."}</p>
+                <p style={{ fontSize: 13.5, color: "#6b7280", margin: "6px 0 14px", lineHeight: 1.5, textWrap: "balance" }}>{runnerStrength.status === "done" ? "Nice. Heavy legs today means a stronger, cheaper stride on your next run." : "Squats, Romanian deadlifts, split squats, calf raises and a few box jumps. Go heavy with good form, and keep jumps crisp."}</p>
                 {runnerStrength.status !== "done" && <button onClick={() => loadSplit({ id: null, name: "Strength for Runners", exercises: RUNNER_STRENGTH })} style={{ background: "#1a73e8", color: "#fff", border: "none", borderRadius: 12, padding: "12px 18px", fontSize: 14.5, fontWeight: 700, minHeight: 46, boxShadow: shadowPrimary }}>Start Strength Workout</button>}
               </div>
             )}
@@ -1356,7 +1364,7 @@ function ExerciseCard(props) {
 
       {live && !last && estimate && (
         <Tip open={tipOpen} onToggle={() => setTipOpen(!tipOpen)} tone={{ bg: "#f0f5ff", bd: "#d6e4fd", ink: "#1a5fd0", icon: "M12 2v20M2 12h20" }} headline={"Start At " + estimate.weight + " Lbs"}>
-          <span style={{ display: "block", fontSize: 12.5, color: "#5b6576", lineHeight: 1.45, textWrap: "pretty" }}>A starting estimate from your {estimate.from}. Adjust after your first set so you finish with 1 to 3 reps left.</span>
+          <span style={{ display: "block", fontSize: 12.5, color: "#5b6576", lineHeight: 1.45, textWrap: "balance" }}>A starting estimate from your {estimate.from}. Adjust after your first set so you finish with 1 to 3 reps left.</span>
         </Tip>
       )}
       {live && plan && plan.kind !== "first" && (
@@ -1369,7 +1377,7 @@ function ExerciseCard(props) {
             : { bg: "#eef4ff", bd: "#d6e4fd", ink: "#1a5fd0", icon: "M13 2L3 14h9l-1 8 10-12h-9l1-8z" }}
           headline={titleCase(plan.headline)}
         >
-          <span style={{ display: "block", fontSize: 12.5, color: "#5b6576", lineHeight: 1.45, textWrap: "pretty" }}>{plan.detail}</span>
+          <span style={{ display: "block", fontSize: 12.5, color: "#5b6576", lineHeight: 1.45, textWrap: "balance" }}>{plan.detail}</span>
           {last && <span style={{ display: "block", fontSize: 11.5, color: "#8a94a6", marginTop: 4 }}>Last time: {workSets(last.sets).map((x) => x.weight + "×" + x.reps).join(", ")}</span>}
         </Tip>
       )}
@@ -1603,7 +1611,7 @@ function Picker(props) {
                 <button key={g} onClick={() => setNewGroup(g)} style={{ background: newGroup === g ? "#1a73e8" : "#fff", color: newGroup === g ? "#fff" : "#374151", border: newGroup === g ? "2px solid #1a73e8" : "2px solid #eaeef3", borderRadius: 20, padding: "8px 14px", fontSize: 13, fontWeight: 600, minHeight: 40 }}>{g}</button>
               ))}
             </div>
-            <p style={{ fontSize: 12.5, color: "#6b7280", marginTop: 8, lineHeight: 1.5, textWrap: "pretty" }}>Suggested target: {targetLabel(defaultTarget({ id: "", name: newName, group: newGroup }))} reps. {areaForGroup(newGroup) === "lower" ? "Lower body moves up 10 lbs at a time." : "Upper body moves up 5 lbs at a time."}</p>
+            <p style={{ fontSize: 12.5, color: "#6b7280", marginTop: 8, lineHeight: 1.5, textWrap: "balance" }}>Suggested target: {targetLabel(defaultTarget({ id: "", name: newName, group: newGroup }))} reps. {areaForGroup(newGroup) === "lower" ? "Lower body moves up 10 lbs at a time." : "Upper body moves up 5 lbs at a time."}</p>
             <div style={{ display: "flex", gap: 8, marginTop: 16 }}>
               <button onClick={() => setCreating(false)} style={{ background: "#f3f4f6", color: "#374151", border: "none", borderRadius: 12, padding: "14px 18px", fontSize: 14, fontWeight: 700, minHeight: 48 }}>Back To Search</button>
               <button onClick={createExercise} disabled={busy || !newName.trim()} style={{ flex: 1, background: busy || !newName.trim() ? "#9cb8e8" : "#1a73e8", color: "#fff", border: "none", borderRadius: 12, padding: "14px", fontSize: 15, fontWeight: 700, minHeight: 48 }}>{busy ? "Saving..." : multi ? "Create And Select" : "Create And Add"}</button>
@@ -1720,7 +1728,7 @@ function SplitBuilder(props) {
             <button onClick={() => setPicking(true)} style={{ background: "#1a73e8", color: "#fff", border: "none", borderRadius: 10, padding: "8px 16px", fontSize: 14, fontWeight: 600 }}>+ Add</button>
           </div>
 
-          {ids.length === 0 && <p style={{ color: "#9ca3af", fontSize: 14, padding: "8px 0 16px", textWrap: "pretty" }}>No exercises yet. You can save it with just a name and add exercises the first time you train it.</p>}
+          {ids.length === 0 && <p style={{ color: "#9ca3af", fontSize: 14, padding: "8px 0 16px", textWrap: "balance" }}>No exercises yet. You can save it with just a name and add exercises the first time you train it.</p>}
           {ids.map((id, i) => {
             const ex = findEx(id);
             const t = cleanTarget(targets[id], ex);
@@ -1761,7 +1769,7 @@ function SplitBuilder(props) {
               </div>
             );
           })}
-          {ids.length > 0 && <p style={{ fontSize: 12.5, color: "#6b7280", lineHeight: 1.5, margin: "12px 0 4px", textWrap: "pretty" }}>Tap a target to change it. Suggested targets follow the research: anywhere from about 6 to 30 reps builds muscle when each set ends 1 to 3 reps short of failure, so heavy lifts get lower reps and isolation moves get higher reps.</p>}
+          {ids.length > 0 && <p style={{ fontSize: 12.5, color: "#6b7280", lineHeight: 1.5, margin: "12px 0 4px", textWrap: "balance" }}>Tap a target to change it. Suggested targets follow the research: anywhere from about 6 to 30 reps builds muscle when each set ends 1 to 3 reps short of failure, so heavy lifts get lower reps and isolation moves get higher reps.</p>}
           {err && <div style={{ fontSize: 13, fontWeight: 600, color: "#dc2626", marginTop: 12 }}>{err}</div>}
         </div>
         <button onClick={save} disabled={busy} style={{ width: "100%", background: busy ? "#9cb8e8" : "#1a73e8", color: "#fff", border: "none", borderRadius: 12, padding: "16px", fontSize: 15, fontWeight: 700, minHeight: 52, marginTop: 8 }}>{busy ? "Saving..." : editing ? "Save Changes" : "Save Workout"}</button>
@@ -2390,7 +2398,7 @@ function CoachTab(props) {
         {messages.length === 0 && (
           <div style={{ margin: "auto 0", padding: "8px 0" }}>
             <div style={{ fontSize: 24, fontWeight: 800, lineHeight: 1.2, textWrap: "balance" }}>{name ? "Hey " + name + ", what are we working on?" : "What are we working on?"}</div>
-            <p style={{ fontSize: 14.5, color: "#6b7280", lineHeight: 1.5, margin: "8px 0 18px", textWrap: "pretty" }}>Ask about your progress, your next session, form, or the research. I read your actual log and can look up current studies, with sources.</p>
+            <p style={{ fontSize: 14.5, color: "#6b7280", lineHeight: 1.5, margin: "8px 0 18px", textWrap: "balance" }}>Ask about your progress, your next session, form, or the research. I read your actual log and can look up current studies, with sources.</p>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
               {prompts.map((q, i) => (
                 <button key={i} onClick={() => send(q)} style={{ textAlign: "left", background: "#fff", border: "1px solid " + BORDER, borderRadius: 14, padding: "13px 14px", fontSize: 14, color: "#1a2332", fontWeight: 600, lineHeight: 1.35, boxShadow: shadowSm, minHeight: 64 }}>{q}</button>
@@ -2731,10 +2739,10 @@ function ProfileTab(props) {
             <span style={{ position: "absolute", left: 14, top: "50%", transform: "translateY(-50%)", fontSize: 16, fontWeight: 600, color: "#9ca3af" }}>@</span>
             <input style={Object.assign({}, fieldStyle, { paddingLeft: 30, padding: "12px 16px 12px 30px" })} value={username} onChange={(e) => setUsername(e.target.value)} placeholder="username" autoCapitalize="none" autoCorrect="off" />
           </div>
-          <p style={{ fontSize: 12.5, color: "#9ca3af", margin: "8px 0 12px", lineHeight: 1.45, textWrap: "pretty" }}>Friends find you by this. Letters, numbers, dots, dashes, underscores.</p>
+          <p style={{ fontSize: 12.5, color: "#9ca3af", margin: "8px 0 12px", lineHeight: 1.45, textWrap: "balance" }}>Friends find you by this. Letters, numbers, dots, dashes, underscores.</p>
           {props.login && <div style={{ background: "#f0f5ff", border: "1px solid #dbe9fd", borderRadius: 12, padding: "10px 14px", margin: "0 0 12px", lineHeight: 1.4 }}>
             <div style={{ fontSize: 14, fontWeight: 700, color: "#1a5fd0", overflowWrap: "anywhere" }}>You sign in with @{props.login}</div>
-            <div style={{ fontSize: 12.5, color: "#6b7280", marginTop: 2, textWrap: "pretty" }}>This never changes, even if you change your username.</div>
+            <div style={{ fontSize: 12.5, color: "#6b7280", marginTop: 2, textWrap: "balance" }}>This never changes, even if you change your username.</div>
           </div>}
           <button onClick={saveName} disabled={busy || !changed} style={{ width: "100%", background: busy || !changed ? "#c7d6f0" : "#1a73e8", color: "#fff", border: "none", borderRadius: 12, padding: "12px", fontSize: 14, fontWeight: 700, minHeight: 46 }}>{busy ? "Saving..." : "Save Username"}</button>
         </div>

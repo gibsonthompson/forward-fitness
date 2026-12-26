@@ -6,7 +6,8 @@ import { Sheet, Spinner, Toggle, ghostBtn, MUTED, FAINT, INK, ACCENT } from "../
 import { cleanUsername } from "../lib/username";
 import { fmtVolume, relTime, prettyShort, fmtDur } from "../lib/format";
 import { formatClock, formatPace, KM_PER_MI } from "../lib/running";
-import { noteText } from "../services/useSocial";
+import { noteText } from "../lib/noteText";
+import { alertStatus, askForAlerts } from "../services/alerts";
 
 export function Avatar(props) {
   const size = props.size || 40;
@@ -346,14 +347,28 @@ export function NotificationSettings(props) {
   const [failed, setFailed] = useState(false);
   const load = () => { setFailed(false); social.loadPrefs().catch(() => setFailed(true)); };
   useEffect(load, []);
+  const [phone, setPhone] = useState(null); // whether iPhone alerts are allowed
+  useEffect(() => {
+    const check = () => alertStatus().then(setPhone);
+    check();
+    document.addEventListener("visibilitychange", check); // back from iPhone Settings
+    return () => document.removeEventListener("visibilitychange", check);
+  }, []);
+  const off = phone === "denied" || phone === "prompt";
   return (
     <div>
+      {phone && (
+        <div style={{ background: off ? "#fffbeb" : "#f0f5ff", borderRadius: 14, padding: "13px 14px", marginBottom: 6 }}>
+          <div style={{ fontSize: 15, fontWeight: 700 }}>{phone === "granted" ? "Lock Screen Alerts Are On" : off ? "Lock Screen Alerts Are Off" : "Lock Screen Alerts"}</div>
+          <div style={{ fontSize: 13, color: MUTED, marginTop: 2, lineHeight: 1.4 }}>{phone === "granted" ? "For friends' activity and your rest timer." : phone === "denied" ? "In iPhone Settings, open Apps, ForwardFit, Notifications." : phone === "none" ? "These come with the iPhone app." : "For friends' activity and your rest timer."}</div>
+          {phone === "prompt" && <button onClick={() => askForAlerts().then(setPhone)} style={{ marginTop: 10, width: "100%", background: ACCENT, color: "#fff", border: "none", borderRadius: 12, minHeight: 46, fontSize: 14.5, fontWeight: 700 }}>Turn On Alerts</button>}
+        </div>
+      )}
       {failed && <div style={{ textAlign: "center" }}><p style={{ fontSize: 14, color: MUTED }}>Couldn't load your settings.</p><button onClick={load} style={ghostBtn}>Try Again</button></div>}
       {!failed && !social.prefs && <div style={{ padding: 30 }}><Spinner /></div>}
       {social.prefs && PREFS.map(([k, label, sub]) => <Toggle key={k} label={label} sub={sub} on={social.prefs[k]} onChange={(v) => social.savePref(k, v)} />)}
       <div style={Object.assign({}, labelStyle, { margin: "20px 0 0" })}>Sharing</div>
-      <Toggle label="Post Automatically" sub="Share every finished workout and run with your friends. When this is off, you choose each time." on={!!autoPost} onChange={onAutoPost} />
-      <p style={{ fontSize: 13, color: FAINT, lineHeight: 1.5, margin: "14px 0 4px", textWrap: "pretty" }}>Notifications show up inside the app for now. Alerts on your lock screen are coming in a later version.</p>
+      <Toggle label="Post Automatically" sub="Share every workout and run you finish" on={!!autoPost} onChange={onAutoPost} />
     </div>
   );
 }

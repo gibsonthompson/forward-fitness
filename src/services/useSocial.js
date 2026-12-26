@@ -4,25 +4,15 @@ import { useState, useEffect, useRef } from "react";
 import { supabase } from "../supabaseClient";
 import { appConfirm } from "../ui/confirm";
 import { cleanUsername } from "../lib/username";
+import { noteText } from "../lib/noteText";
 import { inviteUrl } from "../lib/invite";
+import { askForAlerts, connectAlerts } from "./alerts";
 import { shareLink } from "./shareLink";
 
 const PREF_KEYS = ["friend_workouts", "friend_runs", "likes", "comments", "friend_requests"];
 const DEFAULT_PREFS = { friend_workouts: true, friend_runs: true, likes: true, comments: true, friend_requests: true };
 
-/** One line for a notification. */
-export function noteText(n) {
-  const who = "@" + ((n.actor && n.actor.username) || "someone");
-  const run = n.post && n.post.kind === "run";
-  const what = n.post && n.post.name ? n.post.name : "";
-  if (n.kind === "post") return who + (run ? " finished a run" : " finished a workout") + (what ? ": " + what : "");
-  if (n.kind === "like") return who + " gave you Props" + (what ? " for " + what : "");
-  if (n.kind === "comment") return who + " commented" + (what ? " on " + what : "");
-  if (n.kind === "friend_request") return who + " wants to be friends";
-  return who + " accepted your friend request";
-}
-
-export function useSocial({ userId: USER_ID, login, flash, profile, updateProfile, ready }) {
+export function useSocial({ userId: USER_ID, login, flash, profile, updateProfile, ready, onOpenPost }) {
   const [socialState, setSocialState] = useState({ me: null, friends: [], incoming: [], outgoing: [], loaded: false });
   const [feed, setFeed] = useState({ posts: [], loaded: false, loading: false, error: false });
   const socialRef = useRef(socialState);
@@ -90,6 +80,7 @@ export function useSocial({ userId: USER_ID, login, flash, profile, updateProfil
     const ins = await supabase.from("iron_friendships").insert({ requester: USER_ID, addressee: found.data.user_id });
     if (ins.error) { flash(ins.error.code === "23505" ? "You're already connected, or a request is pending" : "Could not send request", "err"); return false; }
     flash("Request sent to @" + found.data.username);
+    askForAlerts(); // so they hear when it's accepted
     await loadSocial();
     return true;
   }
@@ -117,6 +108,7 @@ export function useSocial({ userId: USER_ID, login, flash, profile, updateProfil
     const r = await supabase.from("iron_friendships").update({ status: "accepted", accepted_at: new Date().toISOString() }).eq("id", id);
     if (r.error) { flash("Could not accept", "err"); return false; }
     flash("You're now friends");
+    askForAlerts();
     await loadSocial();
     loadFeed();
     return true;
@@ -296,6 +288,10 @@ export function useSocial({ userId: USER_ID, login, flash, profile, updateProfil
     document.addEventListener("visibilitychange", check);
     return () => { clearInterval(id); document.removeEventListener("visibilitychange", check); };
   }, [ready, USER_ID]);
+
+  const openRef = useRef(onOpenPost); openRef.current = onOpenPost;
+  const notesRef = useRef(loadNotes); notesRef.current = loadNotes;
+  useEffect(() => (ready ? connectAlerts({ onOpen: (id) => openRef.current(id), onArrive: () => notesRef.current() }) : undefined), [ready, USER_ID]);
 
   return {
     state: socialState, feed, notes, prefs, unread: notes.list.filter((n) => !n.read_at).length,
