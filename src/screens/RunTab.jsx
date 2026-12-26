@@ -12,6 +12,7 @@ import {
   addDays, daysBetween, weekdayIndex, parseDate, daysSinceLastRun, MARATHON_M, HALF_M, racePace,
 } from "../lib/running";
 import ShareStudio, { postPhoto } from "./ShareStudio";
+import CaptionRow from "../ui/CaptionRow";
 import { decodePolyline, safeRoute } from "../lib/shareWidget";
 import RunDetail from "./RunDetail";
 import RouteMap from "../ui/RouteMap";
@@ -770,7 +771,7 @@ function runShare(r, name, units, handle) {
   const m = Number(r.distance_m), s = Number(r.duration_s);
   const v = (units === "mi" ? m / 1000 / KM_PER_MI : m / 1000).toFixed(2);
   return {
-    title: name, sub: prettyDate(r.date, true), handle, lines: [], record: null,
+    kind: "run", title: name, sub: prettyDate(r.date, true), handle, lines: [], record: null,
     stats: [{ v, l: units === "mi" ? "Miles" : "Km" }, { v: formatClock(s), l: "Time" }, { v: paceStr(s / (m / 1000), units).split(" ")[0], l: units === "mi" ? "Per Mile" : "Per Km" }],
     route: r.route ? safeRoute(decodePolyline(r.route)) : null,
   };
@@ -810,7 +811,7 @@ function ResultSheet(props) {
       </Grid>
       {r.newVdot && <div style={{ marginTop: 14, background: "#f0fdf4", color: "#15803d", borderRadius: 14, padding: "14px 16px", fontSize: 15, fontWeight: 700 }}>New fitness: {r.newVdot.toFixed(1)}. Your paces are updated.</div>}
       <div style={{ marginTop: 16 }}>
-        <button onClick={() => setStudio(true)} style={Object.assign({}, ghostBtn, { background: "#f0f5ff", color: ACCENT, borderColor: "#dbe9fd", marginBottom: 8 })}>Put It on a Photo</button>
+        <button onClick={() => setStudio(true)} style={Object.assign({}, ghostBtn, { background: "#f0f5ff", color: ACCENT, borderColor: "#dbe9fd", marginBottom: 8 })}>Share Run</button>
         {studio && <ShareStudio data={shareData} photo={photo} name={"forwardfit-run-" + r.post.date} text={r.post.name + " done."} flash={props.flash} onClose={(p) => { setPhoto(p); setStudio(false); }} />}
         {photo && !posted && (
           <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
@@ -818,7 +819,7 @@ function ResultSheet(props) {
             <button onClick={() => setPhoto(null)} style={{ background: "none", border: "none", color: "#6b7280", fontSize: 14, fontWeight: 700, minHeight: 40 }}>Remove</button>
           </div>
         )}
-        {!posted && <input value={caption} onChange={(e) => setCaption(e.target.value.slice(0, 500))} placeholder="Add a caption (optional)" aria-label="Caption" style={Object.assign({}, fieldStyle, { padding: "12px 14px", marginBottom: 8 })} />}
+        {!posted && <CaptionRow value={caption} onChange={setCaption} onPhoto={() => setStudio(true)} />}
         <button onClick={post} disabled={posted || posting} style={Object.assign({}, ghostBtn, posted ? { background: "#f0fdf4", color: "#16a34a", borderColor: "#bbf7d0" } : { background: INK, color: "#fff" })}>{posted ? "Posted to Friends" : posting ? "Posting..." : "Post to Friends"}</button>
         {!posted && <p style={{ fontSize: 12.5, color: FAINT, margin: "8px 2px 0", lineHeight: 1.4 }}>Friends see distance, time and pace, not your route.</p>}
       </div>

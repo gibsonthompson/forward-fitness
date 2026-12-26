@@ -44,8 +44,8 @@ import { DEFAULT_WEIGHT, EMPTY_PROFILE, profileFrom, settingsPatch, changedKeys 
 import { newId } from "./lib/newId";
 import { HAS_HEALTH, healthState, checkHealth, saveLiftToHealth, removeFromHealth } from "./services/health";
 import HealthSheet from "./screens/HealthSheet";
-import SocialRow from "./ui/SocialRow";
-import { shareImage, saveImage } from "./services/shareImage";
+import { drawWidget } from "./lib/shareWidget";
+import CaptionRow from "./ui/CaptionRow";
 
 installViewportVars();
 
@@ -2962,12 +2962,13 @@ function WorkoutShareModal(props) {
   const [addressText, setAddressText] = useState("");
   const [places, setPlaces] = useState([]);
   const [geoBusy, setGeoBusy] = useState(false);
-  const [working, setWorking] = useState(false);
   const [caption, setCaption] = useState("");
   const [posting, setPosting] = useState(false);
   const [posted, setPosted] = useState(false);
   const [photo, setPhoto] = useState(null); // { image, pan } from the photo editor
   const [studio, setStudio] = useState(false);
+  const [logo, setLogo] = useState(null);
+  useEffect(() => { const im = new Image(); im.onload = () => setLogo(im); im.src = import.meta.env.BASE_URL + "icons/icon-192.png"; }, []);
   const durText = fmtDur(data.durationSec);
   const pctText = data.pct != null && data.pct > 0 ? "+" + data.pct + "%" : (data.pct != null ? data.pct + "%" : null);
 
@@ -3024,77 +3025,6 @@ function WorkoutShareModal(props) {
   }
 
 
-  const bigVal = cfg.volume && data.vol > 0 ? data.vol.toLocaleString() : (pctText || (data.groups[0] || "Done"));
-  const bigLbl = cfg.volume && data.vol > 0 ? "LBS VOLUME" : (pctText ? "VS LAST TIME" : "TRAINED");
-
-  function draw() {
-    const LOGO = import.meta.env.BASE_URL + "icons/icon-192.png";
-    function loadImg(src) { return new Promise((res) => { if (!src) { res(null); return; } const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = src; }); }
-    return new Promise((resolve) => {
-      const W = 1080, H = 1350, PAD = 90;
-      const c = document.createElement("canvas"); c.width = W; c.height = H;
-      const ctx = c.getContext("2d");
-      const g = ctx.createLinearGradient(0, 0, W, H);
-      g.addColorStop(0, "#1a73e8"); g.addColorStop(1, "#0c3aa0");
-      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-      function text(str, x, y, size, weight, color, align) { ctx.fillStyle = color; ctx.textAlign = align || "left"; ctx.font = weight + " " + size + "px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"; ctx.fillText(str, x, y); }
-      function rrect(x, y, w, h, r) { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); }
-      Promise.all([loadImg(LOGO), loadImg(profile.avatar)]).then(function (imgs) {
-        const logo = imgs[0], avatar = imgs[1];
-        const ls = 60;
-        if (logo) { ctx.save(); rrect(PAD, 76, ls, ls, 15); ctx.clip(); ctx.drawImage(logo, PAD, 76, ls, ls); ctx.restore(); }
-        text("ForwardFit", PAD + (logo ? ls + 22 : 0), 120, 34, "800", "#fff", "left");
-        const avY = 192, av = 88;
-        if (avatar) { ctx.save(); ctx.beginPath(); ctx.arc(PAD + av / 2, avY + av / 2, av / 2, 0, Math.PI * 2); ctx.clip(); ctx.drawImage(avatar, PAD, avY, av, av); ctx.restore(); }
-        text(profile.username ? "@" + profile.username : "ForwardFit", PAD + (avatar ? av + 22 : 0), avY + av / 2 + 14, 40, "700", "#fff", "left");
-        text(data.name.toUpperCase(), PAD, 470, 92, "800", "#fff", "left");
-        let sub = prettyDate(data.date);
-        if (cfg.duration && durText) sub += "   ·   " + durText;
-        text(sub, PAD, 540, 38, "500", "rgba(255,255,255,.85)", "left");
-        let yy = 592;
-        if (cfg.location && locationText) { text(locationText, PAD, yy, 38, "600", "#fff", "left"); yy += 44; }
-        if (cfg.location && cfg.address && addressText) { text(addressText, PAD, yy, 30, "500", "rgba(255,255,255,.7)", "left"); yy += 40; }
-        const boxY = Math.max(650, yy + 8), boxH = 210, gap = 30, boxW = (W - PAD * 2 - gap) / 2;
-        function box(x, big, small) { ctx.fillStyle = "rgba(255,255,255,.14)"; rrect(x, boxY, boxW, boxH, 28); ctx.fill(); text(big, x + boxW / 2, boxY + 118, 84, "800", "#fff", "center"); text(small, x + boxW / 2, boxY + 165, 32, "600", "rgba(255,255,255,.8)", "center"); }
-        box(PAD, String(data.sets), "SETS");
-        box(PAD + boxW + gap, bigVal, bigLbl);
-        let ly = boxY + boxH + 110;
-        if (cfg.topSets && (data.topLifts || []).length) {
-          text("TOP SETS", PAD, ly, 30, "700", "rgba(255,255,255,.6)", "left"); ly += 46;
-          data.topLifts.slice(0, 5).forEach((l) => {
-            text(l.name, PAD, ly, 38, "600", "#fff", "left");
-            const right = cfg.weights && l.weight ? l.weight + " x " + l.reps : l.sets + " sets";
-            text(right, W - PAD, ly, 38, "700", "#fff", "right");
-            ly += 60;
-          });
-        }
-        text("forwardfitness.app", W / 2, H - 70, 34, "600", "rgba(255,255,255,.7)", "center");
-        resolve(c);
-      });
-    });
-  }
-  function toBlob(canvas) { return new Promise((res) => canvas.toBlob(res, "image/png")); }
-  const fileName = "forwardfit-" + data.date + ".png";
-
-  async function share() {
-    if (working) return; setWorking(true);
-    try {
-      const txt = data.name + " done. " + data.sets + " sets" + (pctText ? ", " + pctText + " vs last time" : "") + ".";
-      if (await shareImage(await toBlob(await draw()), fileName, txt) === "downloaded") props.flash("Image downloaded. Post it anywhere.");
-    } catch (e) { props.flash("Could not build the image", "err"); }
-    setWorking(false);
-  }
-  async function socialParts() {
-    const c = await draw();
-    return { image: await new Promise((res) => c.toBlob(res, "image/jpeg", 0.93)), sticker: await toBlob(c) };
-  }
-  async function save() {
-    if (working) return; setWorking(true);
-    try { if (await saveImage(await toBlob(await draw()), fileName) === "downloaded") props.flash("Image downloaded"); }
-    catch (e) { props.flash("Could not build the image", "err"); }
-    setWorking(false);
-  }
-
   async function postToFriends() {
     if (posting || posted || !props.onPost) return;
     setPosting(true);
@@ -3131,17 +3061,19 @@ function WorkoutShareModal(props) {
     if (cfg.duration && durText) stats.push({ v: durText, l: "Time" });
     else if (cfg.volume && pctText) stats.push({ v: pctText, l: "vs Last Time" });
     return {
-      title: data.name, sub: prettyDate(data.date) + (cfg.location && locationText ? "  ·  " + locationText : ""), handle: profile.username, stats,
+      kind: "lift", title: data.name, sub: prettyDate(data.date), handle: profile.username, stats,
+      note: cfg.location && locationText ? locationText + (cfg.address && addressText ? ", " + addressText : "") : "",
       lines: cfg.topSets ? (data.topLifts || []).map((l) => ({ l: l.name, r: cfg.weights && l.weight ? l.weight + " × " + l.reps : l.sets + (l.sets === 1 ? " set" : " sets") })) : [],
       record: rec ? { v: rec.weight + " lb × " + rec.reps, l: rec.name } : null, route: null,
     };
-  }, [cfg, locationText, data]);
+  }, [cfg, locationText, addressText, data]);
+  const cardUrl = useMemo(() => drawWidget(studioData.lines.length ? "full" : "stats", studioData, logo, 1.2).canvas.toDataURL(), [studioData, logo]);
 
   const toggles = [
     { key: "duration", label: "Duration", disabled: !durText },
     { key: "location", label: "Location", disabled: false },
     { key: "volume", label: "Volume", disabled: false },
-    { key: "topSets", label: "Top sets", disabled: false },
+    { key: "topSets", label: "Top Sets", disabled: false },
     { key: "weights", label: "Weights", disabled: false },
   ];
 
@@ -3153,44 +3085,11 @@ function WorkoutShareModal(props) {
           <div style={{ fontSize: 13, color: "#9ca3af", marginTop: 2 }}>Choose what to show, then share it.</div>
         </div>
         <div style={{ flex: 1, overflowY: "auto", padding: "6px 2px" }}>
-          <div style={{ borderRadius: 20, padding: 22, color: "#fff", background: "linear-gradient(135deg,#1a73e8,#0c3aa0)", boxShadow: shadowPrimary }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
-              <img src={import.meta.env.BASE_URL + "icons/icon-192.png"} alt="" style={{ width: 26, height: 26, borderRadius: 7, flexShrink: 0 }} />
-              <div style={{ fontSize: 12, fontWeight: 800, opacity: 0.9 }}>ForwardFit</div>
-            </div>
-            <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 12 }}>
-              {profile.avatar && <img src={profile.avatar} alt="" style={{ width: 34, height: 34, borderRadius: "50%", objectFit: "cover" }} />}
-              <span style={{ fontSize: 15, fontWeight: 700 }}>{profile.username ? "@" + profile.username : "ForwardFit"}</span>
-            </div>
-            <div style={{ fontSize: 30, fontWeight: 800, marginTop: 16, lineHeight: 1.05 }}>{data.name}</div>
-            <div style={{ fontSize: 13, opacity: 0.85, marginTop: 4 }}>{prettyDate(data.date)}{cfg.duration && durText ? "   ·   " + durText : ""}</div>
-            {cfg.location && locationText && <div style={{ fontSize: 13, opacity: 0.9, marginTop: 4, fontWeight: 600 }}>{locationText}</div>}
-            {cfg.location && cfg.address && addressText && <div style={{ fontSize: 12, opacity: 0.72, marginTop: 1 }}>{addressText}</div>}
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginTop: 16 }}>
-              <div style={{ background: "rgba(255,255,255,.15)", borderRadius: 14, padding: "14px 8px", textAlign: "center" }}>
-                <div style={{ fontSize: 28, fontWeight: 800 }}>{data.sets}</div>
-                <div style={{ fontSize: 11, opacity: 0.85, fontWeight: 600, marginTop: 2 }}>SETS</div>
-              </div>
-              <div style={{ background: "rgba(255,255,255,.15)", borderRadius: 14, padding: "14px 8px", textAlign: "center" }}>
-                <div style={{ fontSize: 28, fontWeight: 800 }}>{bigVal}</div>
-                <div style={{ fontSize: 11, opacity: 0.85, fontWeight: 600, marginTop: 2 }}>{bigLbl}</div>
-              </div>
-            </div>
-            {cfg.topSets && (data.topLifts || []).length > 0 && (
-              <div style={{ marginTop: 16 }}>
-                {data.topLifts.slice(0, 4).map((l, i) => (
-                  <div key={i} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 14, padding: "5px 0", borderTop: i === 0 ? "none" : "1px solid rgba(255,255,255,.15)" }}>
-                    <span style={{ fontWeight: 600, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", marginRight: 10 }}>{l.name}</span>
-                    <span style={{ fontWeight: 700, flexShrink: 0 }}>{cfg.weights && l.weight ? l.weight + " × " + l.reps : l.sets + " sets"}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+          <img src={cardUrl} alt={data.name + ", " + studioData.stats.map((x) => x.v + " " + x.l).join(", ")} style={{ width: "100%", display: "block", borderRadius: 26, background: "#0b101c" }} />
 
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 14 }}>
             {toggles.map((t) => (
-              <button key={t.key} onClick={() => !t.disabled && toggle(t.key)} disabled={t.disabled} style={{ flex: "1 0 28%", background: t.disabled ? "#f3f4f6" : cfg[t.key] ? "#1a73e8" : "#fff", color: t.disabled ? "#c7ccd4" : cfg[t.key] ? "#fff" : "#374151", border: "2px solid " + (cfg[t.key] && !t.disabled ? "#1a73e8" : "#eaeef3"), borderRadius: 12, padding: "10px 8px", fontSize: 13, fontWeight: 700, minHeight: 42, opacity: t.disabled ? 0.7 : 1 }}>{t.label}</button>
+              <button key={t.key} onClick={() => !t.disabled && toggle(t.key)} disabled={t.disabled} style={{ flex: "1 0 auto", background: t.disabled ? "#f3f4f6" : cfg[t.key] ? "#1a73e8" : "#fff", color: t.disabled ? "#c7ccd4" : cfg[t.key] ? "#fff" : "#374151", border: "2px solid " + (cfg[t.key] && !t.disabled ? "#1a73e8" : "#eaeef3"), borderRadius: 12, padding: "8px 10px", fontSize: 13, fontWeight: 700, minHeight: 40, whiteSpace: "nowrap", opacity: t.disabled ? 0.7 : 1 }}>{t.label}</button>
             ))}
           </div>
           {cfg.location && (
@@ -3216,7 +3115,7 @@ function WorkoutShareModal(props) {
               <input value={addressText} onChange={(e) => setAddressText(e.target.value)} placeholder="Address (optional)" style={fieldStyle} />
               <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 12 }}>
                 <button onClick={() => setCfg((c) => { const n = Object.assign({}, c, { address: !c.address }); persist(n); return n; })} style={{ display: "flex", alignItems: "center", gap: 10, flex: 1, background: "none", border: "none", padding: 0, textAlign: "left" }}>
-                  <span style={{ flex: 1, fontSize: 14, fontWeight: 600, color: "#1a2332" }}>Show address on card</span>
+                  <span style={{ flex: 1, fontSize: 14, fontWeight: 600, color: "#1a2332" }}>Show Address on Card</span>
                   <span style={{ flexShrink: 0, width: 44, height: 26, borderRadius: 13, background: cfg.address ? "#1a73e8" : "#d1d5db", position: "relative", transition: "background .2s" }}>
                     <span style={{ position: "absolute", top: 3, left: cfg.address ? 21 : 3, width: 20, height: 20, borderRadius: "50%", background: "#fff", transition: "left .2s", boxShadow: "0 1px 3px rgba(0,0,0,.2)" }} />
                   </span>
@@ -3229,12 +3128,8 @@ function WorkoutShareModal(props) {
           )}
         </div>
 
-        <button onClick={() => setStudio(true)} style={{ width: "100%", marginTop: 12, background: "#f0f5ff", color: "#1a73e8", border: "1px solid #dbe9fd", borderRadius: 12, minHeight: 50, fontSize: 15, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, flexShrink: 0 }}>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" /><circle cx="12" cy="13" r="4" /></svg>
-          Put It on a Photo
-        </button>
-        <SocialRow getParts={socialParts} flash={props.flash} style={{ marginTop: 8 }} />
-        {studio && <ShareStudio data={studioData} photo={photo} name={fileName.replace(".png", "")} text={data.name + " done."} flash={props.flash} onClose={(p) => { setPhoto(p); setStudio(false); }} />}
+        <button onClick={() => setStudio(true)} style={Object.assign({}, primaryBtn, { width: "100%", marginTop: 12, flexShrink: 0 })}>{data.past ? "Share" : "Share Workout"}</button>
+        {studio && <ShareStudio data={studioData} photo={photo} name={"forwardfit-" + data.date} text={data.name + " done."} flash={props.flash} onClose={(p) => { setPhoto(p); setStudio(false); }} />}
         {props.onPost && (
           <div style={{ marginTop: 8 }}>
             {photo && !posted && (
@@ -3243,7 +3138,7 @@ function WorkoutShareModal(props) {
                 <button onClick={() => setPhoto(null)} style={{ background: "none", border: "none", color: "#6b7280", fontSize: 14, fontWeight: 700, minHeight: 40 }}>Remove</button>
               </div>
             )}
-            {!posted && <input value={caption} onChange={(e) => setCaption(e.target.value.slice(0, 500))} placeholder="Add a caption for your friends (optional)" style={Object.assign({}, fieldStyle, { padding: "12px 14px", marginBottom: 8 })} />}
+            {!posted && <CaptionRow value={caption} onChange={setCaption} onPhoto={() => setStudio(true)} />}
             <button onClick={postToFriends} disabled={posting || posted} style={{ width: "100%", background: posted ? "#f0fdf4" : "#1a2332", color: posted ? "#16a34a" : "#fff", border: posted ? "1px solid #bbf7d0" : "none", borderRadius: 12, padding: "14px", fontSize: 15, fontWeight: 700, minHeight: 52, display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
               {posted
                 ? <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#16a34a" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6L9 17l-5-5" /></svg>
@@ -3252,14 +3147,7 @@ function WorkoutShareModal(props) {
             </button>
           </div>
         )}
-        <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-          <button onClick={props.onClose} style={{ background: "#f3f4f6", color: "#374151", border: "none", borderRadius: 12, padding: "14px 16px", fontSize: 14, fontWeight: 700, minHeight: 52 }}>Done</button>
-          <button onClick={save} disabled={working} style={{ background: "#fff", color: "#1a73e8", border: "1px solid #dbe9fd", borderRadius: 12, padding: "14px 16px", fontSize: 14, fontWeight: 700, minHeight: 52 }}>Save</button>
-          <button onClick={share} disabled={working} style={{ flex: 1, background: "linear-gradient(180deg,#2b7cf0,#1a73e8)", color: "#fff", border: "none", borderRadius: 12, padding: "14px", fontSize: 15, fontWeight: 700, minHeight: 52, boxShadow: shadowPrimary, display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8M16 6l-4-4-4 4M12 2v13" /></svg>
-            {working ? "..." : "Share"}
-          </button>
-        </div>
+        <button onClick={props.onClose} style={{ marginTop: 4, width: "100%", background: "none", color: "#6b7280", border: "none", fontSize: 15.5, fontWeight: 700, minHeight: 46, flexShrink: 0 }}>Done</button>
       </div>
     </div>
   );

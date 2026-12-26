@@ -35,9 +35,3 @@ export async function shareImage(blob, name, text) {
   download(blob, name);
   return "downloaded";
 }
-
-export async function saveImage(blob, name) {
-  if (Capacitor.isNativePlatform()) { await nativeSheet(blob, name); return "shared"; }
-  download(blob, name);
-  return "downloaded";
-}

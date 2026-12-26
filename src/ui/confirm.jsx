@@ -8,14 +8,11 @@ export function appConfirm(opts) {
   return Promise.resolve(typeof window !== "undefined" ? window.confirm((opts && opts.message) || "") : false);
 }
 // Disable pinch / double-tap zoom while a modal editor is open (native-app feel).
-// iOS Safari ignores viewport user-scalable=no, so we also block the gesture events directly.
+// iOS Safari ignores user-scalable=no in index.html, so the gestures are blocked directly. Don't change
+// the viewport tag here: without viewport-fit=cover, everything slides under the iPhone's clock.
 export function useNoZoom() {
   useScrollLock(true);
   useEffect(() => {
-    const vp = document.querySelector('meta[name="viewport"]');
-    const prev = vp ? vp.getAttribute("content") : null;
-    if (vp) vp.setAttribute("content", "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no");
-
     const stop = (e) => { e.preventDefault(); };
     const onTouchMove = (e) => { if (e.touches && e.touches.length > 1) e.preventDefault(); };
 
@@ -25,7 +22,6 @@ export function useNoZoom() {
     document.addEventListener("touchmove", onTouchMove, { passive: false });
 
     return () => {
-      if (vp && prev != null) vp.setAttribute("content", prev);
       document.removeEventListener("gesturestart", stop);
       document.removeEventListener("gesturechange", stop);
       document.removeEventListener("gestureend", stop);

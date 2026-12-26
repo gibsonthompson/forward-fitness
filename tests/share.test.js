@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { encodePolyline, haversine } from '../src/lib/runTracker.js'
-import { decodePolyline, safeRoute, looksFor, HIDE_M } from '../src/lib/shareWidget.js'
+import { decodePolyline, safeRoute, looksFor, firstLook, HIDE_M } from '../src/lib/shareWidget.js'
 
 const M = 1 / 111195
 const straight = (m) => Array.from({ length: m / 10 + 1 }, (_, i) => ({ lat: 40 + i * 10 * M, lon: -75 }))
@@ -24,5 +24,9 @@ it('has no route for short runs', () => {
   expect(safeRoute([])).toBe(null)
 })
 it('only offers looks that have something to show', () => {
-  expect(looksFor({ lines: [], record: null, route: null }).map((l) => l.id)).toEqual(['stats', 'bold', 'line'])
+  const d = { stats: [{ v: '18', l: 'Sets' }], lines: [], record: null, route: null }
+  expect(looksFor(d).map((l) => l.id)).toEqual(['stats', 'light', 'bold', 'line'])
+  expect(firstLook(d)).toBe('stats')
+  expect(firstLook({ ...d, route: [{}] })).toBe('route')
+  expect(firstLook({ ...d, lines: [{}], record: {} })).toBe('record')
 })

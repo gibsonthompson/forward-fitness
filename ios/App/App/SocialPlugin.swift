@@ -14,7 +14,10 @@ class SocialPlugin: CAPPlugin, CAPBridgedPlugin, MFMessageComposeViewControllerD
         CAPPluginMethod(name: "targets", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "story", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "instagram", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "messages", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "messages", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "keep", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "camera", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "copy", returnType: CAPPluginReturnPromise)
     ]
     private var metaID: String { return Bundle.main.object(forInfoDictionaryKey: "MetaAppID") as? String ?? "" }
     private var writing: CAPPluginCall?
@@ -41,8 +44,6 @@ class SocialPlugin: CAPPlugin, CAPBridgedPlugin, MFMessageComposeViewControllerD
         let name = "com.\(app).sharedSticker."
         if let d = picture(call, "background") { item[name + "backgroundImage"] = d }
         if let d = picture(call, "sticker") { item[name + "stickerImage"] = d }
-        if let c = call.getString("top") { item[name + "backgroundTopColor"] = c }
-        if let c = call.getString("bottom") { item[name + "backgroundBottomColor"] = c }
         if app == "facebook" { item[name + "appID"] = metaID }
         guard !metaID.isEmpty, let url = URL(string: "\(app)-stories://share?source_application=\(metaID)") else { call.reject("Not set up", "setup"); return }
         DispatchQueue.main.async {
@@ -65,6 +66,35 @@ class SocialPlugin: CAPPlugin, CAPBridgedPlugin, MFMessageComposeViewControllerD
                 guard ok, let id, let safe = id.addingPercentEncoding(withAllowedCharacters: .alphanumerics), let url = URL(string: "instagram://library?LocalIdentifier=" + safe) else { call.reject("Couldn't save it", "save"); return }
                 DispatchQueue.main.async { UIApplication.shared.open(url) { $0 ? call.resolve() : call.reject("Couldn't open it", "open") } }
             })
+        }
+    }
+
+    /// The see-through stats, ready to paste for the next 10 minutes. On this phone only.
+    private func clip(_ png: Data) {
+        UIPasteboard.general.setItems([["public.png": png]], options: [.expirationDate: Date().addingTimeInterval(600), .localOnly: true])
+    }
+    @objc func copy(_ call: CAPPluginCall) {
+        guard let data = picture(call, "sticker") else { call.reject("No picture"); return }
+        DispatchQueue.main.async { self.clip(data); call.resolve() }
+    }
+
+    /// Saves the stats to Photos, where Instagram's sticker button finds them, and copies them too. Without
+    /// permission for Photos they're only copied. The file is added as it is, so it stays see-through.
+    @objc func keep(_ call: CAPPluginCall) {
+        guard let data = picture(call, "sticker") else { call.reject("No picture"); return }
+        DispatchQueue.main.async { self.clip(data) }
+        PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
+            guard status == .authorized || status == .limited else { call.resolve(["saved": false]); return }
+            PHPhotoLibrary.shared().performChanges({
+                PHAssetCreationRequest.forAsset().addResource(with: .photo, data: data, options: nil)
+            }, completionHandler: { ok, _ in call.resolve(["saved": ok]) })
+        }
+    }
+
+    /// Instagram's story camera. The link isn't documented. If Instagram ever ignores it, it still opens.
+    @objc func camera(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            UIApplication.shared.open(URL(string: "instagram://story-camera")!) { $0 ? call.resolve() : call.reject("Couldn't open it", "open") }
         }
     }
 
